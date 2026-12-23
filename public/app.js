@@ -1,4 +1,4 @@
-import { MUSCLES, GOALS, LINES, CUT_FROM, audit, plan, routineCopy, tierOf, nameOf, r1, breakNote } from './engine.js';
+import { MUSCLES, GOALS, LINES, CUT_FROM, audit, plan, leftovers, routineCopy, tierOf, nameOf, r1, breakNote } from './engine.js';
 import { EVIDENCE } from './evidence.js';
 import { protein as proteinFor, guide, FOOD } from './nutrition.js';
 import { cardData, drawCard } from './share.js';
@@ -44,7 +44,7 @@ const MOVES = {
 function fixItem(f) {
   return `<div class="item"><h3>${esc(f.title)}</h3><p>${esc(f.why)}</p>
   <div class="meta"><span class="tag">Payoff: <b>${f.payoff}</b>. Evidence: <b>${f.sure}</b></span>${study(f.evidence)}</div>
-  ${f.kind === 'add' ? `<label class="pick"><input type="checkbox" id="pick-${f.id}" data-id="${f.id}" ${off.has(f.id) ? '' : 'checked'}>Add this to my routines</label>` : ''}</div>`;
+  ${f.kind === 'add' ? `<label class="pick"><input type="checkbox" id="pick-${f.id}" data-id="${f.id}" ${off.has(f.id) ? '' : 'checked'}>Add this to my plan</label>` : ''}</div>`;
 }
 const item = x => `<div class="item"><h3>${esc(x.title)}</h3><p>${esc(x.why)}</p>${x.move ? `<details><summary>Show the difference</summary><div class="figs">${MOVES[x.move]}</div></details>` : ''}<div class="meta"><span class="tag">Evidence: <b>${x.sure}</b></span>${study(x.evidence)}</div>
   ${x.kind === 'swap' ? `<label class="pick"><input type="checkbox" id="pick-${x.id}" data-swap="${x.id}" ${on.has(x.id) ? 'checked' : ''}>Swap this in my routines</label>` : ''}</div>`;
@@ -60,8 +60,10 @@ function trendBox({ lifts, muscles }) {
   ${lifts.length ? `<p>This is estimated from weight and reps over up to 8 weeks. It shows strength, not muscle size.${bouncy ? ' Unclear means the numbers bounce too much to call.' : ''}${lifts.some(l => l.trend === 'down') ? ' Down can just mean lighter days or a hard week. The log can\'t say which.' : ''}</p><div class="meta"><span class="tag">Evidence: <b>Weak</b></span>${study('strength')}</div>` : ''}</div>`;
 }
 
-const change = c => c.type === 'swap' ? `<li><span class="plus">Swap</span> ${esc(c.from.title)} for ${esc(c.template.title)}</li>`
-  : `<li><span class="${c.type === 'cut' ? 'minus' : 'plus'}">${c.type === 'cut' ? '-' : '+'}${plural(c.sets, 'set')}</span> ${esc(c.template.title)}${c.type === 'cut' || c.existing ? '' : ' (new)'}</li>`;
+const FROM = { log: 'Your log', study: 'Study', call: 'Our call' };
+const reasonList = c => `<details><summary>Why this?</summary><ul class="why">${c.why.map(w => `<li><b class="from-${w.from}">${FROM[w.from]}</b><span>${esc(w.text)}${w.evidence ? ` <a href="${EVIDENCE[w.evidence].url}" target="_blank" rel="noopener">${esc(EVIDENCE[w.evidence].cite)}</a>` : ''}</span></li>`).join('')}</ul></details>`;
+const change = x => (c, i) => `<li id="chg-${esc(x.r.id)}-${i}">` + (c.type === 'swap' ? `<span class="plus">Swap</span> ${esc(c.from.title)} for ${esc(c.template.title)}`
+  : `<span class="${c.type === 'cut' ? 'minus' : 'plus'}">${c.type === 'cut' ? '-' : '+'}${plural(c.sets, 'set')}</span> ${esc(c.template.title)}${c.type === 'cut' || c.existing ? '' : ' (new)'}`) + reasonList(c) + '</li>';
 
 // Redrawing a list closes what was open in it, so remember and reopen.
 const spot = d => `${d.closest('[id]')?.id}|${d.closest('.item')?.querySelector('h3')?.textContent}|${d.querySelector('summary').textContent}`;
@@ -101,7 +103,7 @@ function draw() {
     const now = muscle === x.id, to = more >= .05 || less >= .05 ? r1(p.after[x.id]) : null;
     return `<div class="mus${low ? ' low' : ''}"><button class="row" id="row-${x.id}" data-m="${x.id}" aria-expanded="${now}" aria-label="${x.name}, ${r1(M.perWeek)} sets a week${low ? ', too few' : ''}${to == null ? '' : `, ${to} with your fixes`}. Show the workouts behind this"><b>${x.name}</b><span class="track" style="--a:${pc(LINES.min)};--b:${pc(LINES.good)}"><i class="d" style="width:${pc(M.direct)}"></i><i class="i" style="width:${pc(M.indirect)}"></i><i class="p" style="width:${pc(more)}"></i></span><span class="v">${r1(M.perWeek)}${to == null ? '' : `<small>to ${to}</small>`}</span></button>${now ? proof(x, m) : ''}</div>`;
   }).join('');
-  $('extra').textContent = 'Also counted: ' + MUSCLES.filter(x => !x.core).map(x => `${x.name.toLowerCase()} ${r1(m.muscles[x.id].perWeek)}`).join(', ') + '.' + (m.unknown.length ? ` Skipped because Hevy didn't return details: ${m.unknown.slice(0, 5).join(', ')}.` : '');
+  $('extra').textContent = 'Also counted: ' + MUSCLES.filter(x => !x.core).map(x => `${x.name.toLowerCase()} ${r1(m.muscles[x.id].perWeek)}`).join(', ') + '.' + (m.muscles.abductors.perWeek ? ' Hip abduction mostly works the side of your glutes, so it\'s listed apart from them. That\'s going by anatomy, not a growth study.' : '') + (m.unknown.length ? ` Skipped because Hevy didn't return details: ${m.unknown.slice(0, 5).join(', ')}.` : '');
 
   $('fix').innerHTML = a.fix.map(fixItem).join('') || '<div class="item"><h3>Nothing here</h3><p>Every muscle is getting enough sets to grow.</p></div>';
   $('fixmore').hidden = !a.more; $('fixmore').textContent = `Plus ${a.more} more we left out so this stays doable. Fix these first, then check back.`;
@@ -109,15 +111,16 @@ function draw() {
   const tips = [...a.overlap, ...a.tips]; $('tips').innerHTML = tips.map(item).join(''); $('tipbox').hidden = !tips.length;
   $('relax').innerHTML = a.relax.map(item).join('');
 
-  $('plan').innerHTML = p.routines.map(x => `<div><h3>${esc(x.r.title)}</h3><ul>${x.changes.map(change).join('')}</ul><label class="pick" data-copy="${esc(x.r.id)}"><input type="checkbox"><span></span></label></div>`).join('');
-  const none = !p.routines.length, todo = p.unplaced.map(u => u.kind === 'swap' ? `swap ${u.from} for ${u.to}` : `add ${u.add} sets a week of ${u.exercise ?? nameOf(u.muscle).toLowerCase()}`).join(', ');
+  $('plan').innerHTML = p.routines.map(x => `<div><h3>${esc(x.r.title)}</h3><ul>${x.changes.map(change(x)).join('')}</ul><label class="pick" data-copy="${esc(x.r.id)}"><input type="checkbox"><span></span></label></div>`).join('')
+    + p.days.map(x => `<div><h3>${live ? 'Your' : 'Their'} ${esc(x.r.title.toLowerCase())}</h3><p>${plural(x.count, 'workout')} logged without a saved routine, last on ${day(x.last)}. There's nothing to save, so just add this next time.</p><ul>${x.changes.map(change(x)).join('')}</ul></div>`).join('');
+  const none = !p.routines.length, nowhere = none && !p.days.length, todo = leftovers(p.unplaced).join(' ');
   const t = p.traded, room = MUSCLES.some(x => x.core && m.muscles[x.id].perWeek >= CUT_FROM);
   $('samenote').textContent = !same ? 'Trades added sets for cuts from muscles at 19 or more sets a week. Nothing gets cut below 11.'
     : !t.added ? 'No sets to trade yet. Pick a fix to add first.' : t.cut === t.added ? `Traded ${t.added} added sets for ${t.cut} cut sets, so your sessions stay about as long.`
-    : t.cut ? `Traded ${t.cut} of the ${t.added} added sets. The rest had nothing safe to cut in the same routine, so those sessions run a bit longer.`
-    : room ? 'We couldn\'t trade any. Cutting would leave a muscle under 11 sets, or the sets are in a different routine.' : 'No muscle is at 19 or more sets, so there\'s nothing to trade.';
-  $('planline').textContent = none ? (picked.length ? `We couldn't match your recent workouts to a saved routine, so do this yourself: ${todo}.` : a.fix.some(f => f.kind === 'add') || a.overlap.length ? 'Pick a fix or a swap above to see how it changes your routines.' : 'No changes needed.')
-    : 'We spread the sets you picked over the routines you already run. We use exercises you already do when we can.' + (todo ? ` We couldn't place everything, so do this yourself: ${todo}.` : '');
+    : t.cut ? `Traded ${t.cut} of the ${t.added} added sets. The rest had nothing safe to cut in the same workout, so those sessions run a bit longer.`
+    : room ? 'We couldn\'t trade any. Cutting would leave a muscle under 11 sets, or the sets are on a different day.' : 'No muscle is at 19 or more sets, so there\'s nothing to trade.';
+  $('planline').textContent = nowhere ? (picked.length ? todo : a.fix.some(f => f.kind === 'add') || a.overlap.length ? 'Pick a fix or a swap above to see how it changes your routines.' : 'No changes needed.')
+    : 'We spread the sets you picked over the days you already train, whether you ran a saved routine or logged them by hand. We use exercises you already do when we can.' + (todo && ` ${todo}`);
   drawSave(p, none);
 }
 
@@ -175,7 +178,7 @@ function drawSave(p, none) {
     : `${who} ${plural(have, 'routine')}, and Hevy's free plan stops at ${FREE_ROUTINES}. ` + (s.room ? 'We picked the biggest changes first. Swap the picks if you like, and make the rest by hand.' : 'You can still make these changes by hand in the routines you already have. It doesn\'t take a slot.')
       + (old.length ? ` If you're done with ${old.join(' and ')}, deleting ${old.length > 1 ? 'them' : 'it'} in Hevy frees up room.` : '');
   $('pro').checked = s.pro; $('recheck').hidden = !live || s.pro;
-  $('copysteps').hidden = none; $('copysteps').className = !none && !s.room ? 'solid' : '';
+  $('copysteps').hidden = none && !p.days.length; $('copysteps').className = none || !s.room ? 'solid' : '';
   $('save').hidden = none || allDone || !s.room; $('save').disabled = !live || !chosen.length;
   $('save').textContent = `Save ${chosen.length === 1 ? '1 copy' : `${chosen.length} copies`} to Hevy`;
   $('saveinfo').textContent = none || allDone || !s.room ? '' : live ? 'Saves new routines with "(audit)" in the name. Your originals don\'t change.' : 'This is a made-up lifter. Connect Hevy to save changes to your own routines.';
@@ -225,8 +228,8 @@ $('connect').addEventListener('click', async () => {
 $('plan').addEventListener('change', e => { const l = e.target.closest('[data-copy]'); if (!l) return; picks.set(l.dataset.copy, e.target.checked); drawSave(current, !current.routines.length); });
 $('pro').addEventListener('change', e => { pro = e.target.checked; store.set('pro', pro); picks.clear(); drawSave(current, !current.routines.length); });
 $('copysteps').addEventListener('click', async () => {
-  const text = handSteps(current.routines.filter(x => !done.has(x.r.id) || done.size === current.routines.length));
-  try { await navigator.clipboard.writeText(text); $('savenote').textContent = 'Copied. Paste it in your notes, then edit each routine in Hevy.'; }
+  const text = handSteps([...current.routines.filter(x => !done.has(x.r.id) || done.size === current.routines.length), ...current.days]);
+  try { await navigator.clipboard.writeText(text); $('savenote').textContent = 'Copied. Paste it in your notes, then use it as you log or edit in Hevy.'; }
   catch { $('savenote').textContent = 'Your browser blocked copying. The same steps are listed above.'; }
 });
 $('recheck').addEventListener('click', async () => {

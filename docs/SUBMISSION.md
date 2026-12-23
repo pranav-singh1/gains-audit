@@ -22,7 +22,7 @@ Gains Audit is for lifters who log in Hevy and wonder if their training is on tr
 
 It counts weekly sets per muscle, checks how hard you train, looks for strength trends and spots lifts in one session that do the same job. Each finding links to a study and says how strong the evidence is. If your log can't show something, it says so.
 
-Pick the fixes you want and it saves updated copies of your routines to Hevy. Your originals never change.
+Pick the fixes you want and it puts them on the days you already train, whether you run saved routines or log by hand. Each change says why that lift, that day and that many sets, and which part is your log, a study or our own call. It can save updated copies of your routines to Hevy. Your originals never change.
 
 It's an independent companion for Hevy, not made or endorsed by Hevy. It's general info, not medical advice.
 
