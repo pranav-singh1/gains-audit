@@ -10,11 +10,10 @@ Plan sections 1 to 13. `npm run check` prints ALL GOALS MET. Work is on the loca
 Details in BLOCKED.md.
 
 ## Needs you
-1. Add a contact email in `public/privacy.html`. There's a dashed box where it goes.
-2. Try it with your own Hevy account. Everything so far used a fake Hevy.
-3. Pick a host and set the values listed in README.md, including `CLIENT_IP_HEADER` if your host needs it. Update the redirect address on your Hevy app to match.
-4. Fill in the link in `docs/SUBMISSION.md`, take the 3 screenshots and submit before Jan 16, 11:59 PM PST.
-5. Merge `build-plan` into `main` when you're happy with it.
+1. Try it with your own Hevy account. Everything so far used a fake Hevy.
+2. Pick a host and set the values listed in README.md, including `CLIENT_IP_HEADER` if your host needs it. Update the redirect address on your Hevy app to match.
+3. Fill in the link in `docs/SUBMISSION.md`, take the 3 screenshots and submit before Jan 16, 11:59 PM PST.
+4. Merge `build-plan` into `main` when you're happy with it.
 
 ## 5 things most worth checking by hand
 1. **Your own numbers.** Count one muscle's sets for a week and compare.
