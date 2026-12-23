@@ -14,6 +14,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 let data = { workouts: demo.workouts(), templates: demo.templates, routines: demo.routines };
 let live = false, server = null, goal = GOALS[store.get('goal')] ? store.get('goal') : 'balanced', off = new Set(), on = new Set(), same = store.get('same') === true, last = null, current = null;
 let days = [], muscle = null, pro = store.get('pro'), picks = new Map(), done = new Set(), chosen = [];
+const fresh = new Set(); // copies saved during this visit
 const reset = () => { picks.clear(); done.clear(); $('savenote').textContent = ''; };
 
 const study = k => { const e = EVIDENCE[k]; return `<details><summary>The study</summary><p><a href="${e.url}" target="_blank" rel="noopener">${esc(e.cite)}</a>. ${esc(e.note)}</p></details>`; };
@@ -41,10 +42,10 @@ const MOVES = {
 
 function fixItem(f) {
   return `<div class="item"><h3>${esc(f.title)}</h3><p>${esc(f.why)}</p>
-  <span class="tag">Payoff: <b>${f.payoff}</b>. Evidence: <b>${f.sure}</b></span>${study(f.evidence)}
+  <div class="meta"><span class="tag">Payoff: <b>${f.payoff}</b>. Evidence: <b>${f.sure}</b></span>${study(f.evidence)}</div>
   ${f.kind === 'add' ? `<label class="pick"><input type="checkbox" id="pick-${f.id}" data-id="${f.id}" ${off.has(f.id) ? '' : 'checked'}>Add this to my routines</label>` : ''}</div>`;
 }
-const item = x => `<div class="item"><h3>${esc(x.title)}</h3><p>${esc(x.why)}</p>${x.move ? `<details><summary>Show the difference</summary><div class="figs">${MOVES[x.move]}</div></details>` : ''}<span class="tag">Evidence: <b>${x.sure}</b></span>${study(x.evidence)}
+const item = x => `<div class="item"><h3>${esc(x.title)}</h3><p>${esc(x.why)}</p>${x.move ? `<details><summary>Show the difference</summary><div class="figs">${MOVES[x.move]}</div></details>` : ''}<div class="meta"><span class="tag">Evidence: <b>${x.sure}</b></span>${study(x.evidence)}</div>
   ${x.kind === 'swap' ? `<label class="pick"><input type="checkbox" id="pick-${x.id}" data-swap="${x.id}" ${on.has(x.id) ? 'checked' : ''}>Swap this in my routines</label>` : ''}</div>`;
 
 const DIR = { up: ['Up', 'up'], down: ['Down', ''], flat: ['Holding steady', 'quiet'], unclear: ['Unclear', 'quiet'] };
@@ -55,7 +56,7 @@ function trendBox({ lifts, muscles }) {
     : up.length ? [`Your lifts for ${and(up)} are going up`, 'What you\'re doing there is working, so fixes for them rank lower.'] : ['No clear trend yet', 'Nothing is clearly going up across a whole muscle. That\'s normal over a few weeks.'];
   const top = lifts.slice(0, 5), rest = lifts.slice(5), bouncy = lifts.some(l => l.trend === 'unclear');
   return `<div class="item"><h3>${text[0]}</h3><p>${text[1]}</p>${top.length ? `<div>${top.map(line).join('')}</div>` : ''}${rest.length ? `<details><summary>${plural(rest.length, 'more lift')}</summary>${rest.map(line).join('')}</details>` : ''}
-  ${lifts.length ? `<p>This is estimated from weight and reps over up to 8 weeks. It shows strength, not muscle size.${bouncy ? ' Unclear means the numbers bounce too much to call.' : ''}${lifts.some(l => l.trend === 'down') ? ' Down can just mean lighter days or a hard week. The log can\'t say which.' : ''}</p><span class="tag">Evidence: <b>Weak</b></span>${study('strength')}` : ''}</div>`;
+  ${lifts.length ? `<p>This is estimated from weight and reps over up to 8 weeks. It shows strength, not muscle size.${bouncy ? ' Unclear means the numbers bounce too much to call.' : ''}${lifts.some(l => l.trend === 'down') ? ' Down can just mean lighter days or a hard week. The log can\'t say which.' : ''}</p><div class="meta"><span class="tag">Evidence: <b>Weak</b></span>${study('strength')}</div>` : ''}</div>`;
 }
 
 const change = c => c.type === 'swap' ? `<li><span class="plus">Swap</span> ${esc(c.from.title)} for ${esc(c.template.title)}</li>`
@@ -134,9 +135,9 @@ function drawLog() {
 
 // Under a muscle: every exercise that fed its number, on which days, and the math.
 function proof(x, m) {
-  const b = behind(days, x.id, m.weeks), line = [b.direct ? `${b.direct} direct` : '', b.helping ? `${b.helping} helping at half credit` : ''].filter(Boolean).join(' + ');
+  const b = behind(days, x.id, m.weeks), line = [b.direct ? plural(b.direct, 'direct set') : '', b.helping ? `${plural(b.helping, 'helping set')} at half credit` : ''].filter(Boolean).join(' + ');
   if (!b.exercises.length) return `<div class="proof"><p>None of the ${plural(m.workouts, 'workout')} we read had a set for this.</p></div>`;
-  return `<div class="proof"><p>${line} ${b.direct + b.helping === 1 ? 'set' : 'sets'}, over ${plural(r1(m.weeks), 'week')}, comes to <b>${r1(b.perWeek)} a week</b>.</p>${b.exercises.map(e =>
+  return `<div class="proof"><p>${line}, over ${plural(r1(m.weeks), 'week')}, comes to <b>${r1(b.perWeek)} a week</b>.</p>${b.exercises.map(e =>
     `<div class="ex"><p><b>${esc(e.title)}</b> <span>${e.weight === 1 ? 'direct' : 'helping, counts half'}, ${r1(e.perWeek)} a week</span></p><div class="chips">${e.days.map(d => `<button data-w="${d.i}" aria-label="${date(d.t)}, ${plural(d.sets, 'set')}. Open ${esc(d.title)}">${date(d.t, { month: 'short', day: 'numeric' })} <b>${plural(d.sets, 'set')}</b></button>`).join('')}</div></div>`).join('')}</div>`;
 }
 function openWorkout(i) {
@@ -164,7 +165,7 @@ function drawSave(p, none) {
     l.querySelector('span').textContent = saved ? 'Saved to Hevy' : 'Save a copy of this one';
   }
   $('room').hidden = none || allDone || !s.tight;
-  const who = live ? 'You have' : 'This lifter has', old = data.routines.filter(r => / \(audit\)$/.test(r?.title ?? '')).slice(0, 2).map(r => `"${r.title}"`);
+  const who = live ? 'You have' : 'This lifter has', old = data.routines.filter(r => / \(audit\)$/.test(r?.title ?? '') && !fresh.has(r.title)).slice(0, 2).map(r => `"${r.title}"`);
   $('roomh').textContent = s.pro ? 'Hevy Pro has no routine limit' : !s.room ? 'No free routine slots' : s.short ? `Room for ${s.room} of these ${left.length} copies` : 'These just fit';
   $('roomp').textContent = s.pro ? `${who} ${plural(have, 'routine')}, so all of these copies fit. Not on Pro anymore? Untick this.`
     : `${who} ${plural(have, 'routine')}, and Hevy's free plan stops at ${FREE_ROUTINES}. ` + (s.room ? 'We picked the biggest changes first. Swap the picks if you like, and make the rest by hand.' : 'You can still make these changes by hand in the routines you already have. It doesn\'t take a slot.')
@@ -236,7 +237,7 @@ $('yes').addEventListener('click', async () => {
   $('dlg').close(); $('save').disabled = true; $('save').textContent = 'Saving';
   const sent = chosen;
   // Remember what made it, so trying again never saves the same copy twice and the slot count stays right.
-  const keep = titles => { sent.slice(0, titles.length).forEach((x, i) => { done.add(x.r.id); data.routines = [...data.routines, { id: `saved-${data.routines.length}`, title: titles[i], exercises: [] }]; }); render(); };
+  const keep = titles => { sent.slice(0, titles.length).forEach((x, i) => { done.add(x.r.id); fresh.add(titles[i]); data.routines = [...data.routines, { id: `saved-${data.routines.length}`, title: titles[i], exercises: [] }]; }); render(); };
   try { const r = await post('/api/routines', { routines: sent.map(routineCopy) }); keep(r.saved); $('savenote').textContent = `Saved ${r.saved.join(', ')}. Open Hevy to use ${r.saved.length === 1 ? 'it' : 'them'}.`; }
   catch (e) {
     const ok = e.saved ?? []; if (e.full) { pro = false; store.set('pro', false); }
