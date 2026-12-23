@@ -48,6 +48,8 @@ test('a lift Hevy sent no details for never goes into a routine', () => {
   assert.notEqual(pickExercise('calves', m, t).id, 'Gone');
   const p = plan({ picked: a.fix.filter(f => f.kind === 'add'), routines: [R('Legs', [['Gone', 2], ['Squat (Barbell)', 3]])], templates: t, workouts: ws, measured: m });
   assert.ok(p.routines.flatMap(x => x.changes).every(c => c.template.id !== 'Gone'));
+  const hand = plan({ picked: a.fix.filter(f => f.kind === 'add'), routines: [], templates: t, workouts: ws, measured: m });
+  assert.ok(hand.days.length); assert.ok(!JSON.stringify(hand.days.map(x => [x.r, [...x.sets.keys()]])).includes('Gone'));
 });
 test('the sample lifter has one lift to place', () => {
   const ws = demo.workouts(now), { m } = run(ws, demo.templates), u = m.unplaced; assert.equal(u.length, 1); assert.equal(u[0].why, 'shoulder');

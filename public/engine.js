@@ -380,7 +380,7 @@ function handDays(loose, byId, weeks) {
 export function plan({ picked, routines, templates, workouts, measured, sameTime = false, goal = 'balanced' }) {
   const after = Object.fromEntries(MUSCLES.map(m => [m.id, measured.muscles[m.id].perWeek])), unplaced = [], traded = { added: 0, cut: 0 };
   if (!measured.window) return { routines: [], days: [], after, unplaced, traded };
-  const byId = new Map(templates.filter(Boolean).map(t => [t.id, t])), { window: win, weeks } = measured;
+  const byId = new Map(templates.filter(t => t && !t.missing).map(t => [t.id, t])), { window: win, weeks } = measured; // Hevy might not accept a lift it sent no details for
   const recent = workouts.filter(w => { const t = Date.parse(w?.start_time); return t >= win.start && t <= win.end; });
   const shift = (t, sets, freq) => { for (const [m, w] of Object.entries(credit(t))) after[m] += sets * w * freq; };
   // A workout belongs to the routine it was started from. If that one is gone, say it was deleted and rebuilt, go by name.
