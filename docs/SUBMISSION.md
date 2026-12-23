@@ -59,7 +59,7 @@ No Hevy login needed for steps 1 and 2.
 1. Open the live link (PENDING). You'll see a made-up sample lifter.
 2. Under "Worth fixing", untick an item and watch "Your updated routines" change.
 3. Press **Connect Hevy** and approve it. The page now uses your own workouts.
-4. Check the calendar shows your workouts. Pick one to see the sets we read. Then pick a muscle in the chart to see which workouts made its number.
+4. Check the calendar and routine list show your own workouts. Pick one to see the sets we read. Then pick a muscle in the chart to see which workouts made its number.
 5. If there's a swap under "Optional swaps and tweaks", tick it.
 6. Turn on **Keep my gym time about the same**. It only trades sets when a muscle is at 19 or more a week.
 7. Press the save button under "Your updated routines" (like **Save 4 copies to Hevy**) and confirm. Hevy's free plan holds 4 routines, so with a full account you'll see steps to do by hand instead. Delete a routine in Hevy and press **I made room, check again** to test saving. In Hevy, look for routines ending in "(audit)". You can delete them any time.
