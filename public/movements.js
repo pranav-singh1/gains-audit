@@ -8,6 +8,11 @@ const SKIP = [
   /(?<!low |high |up |down )\b(to|and|into|plus|with)\b.*\b(press|curls?|rows?|raises?|squats?|lunges?|fly|extensions?)\b/,
   /\b(zottman|svend|jm press|overhead squat|zercher|curtsy|reverse grip (bench|chest)|around the world)\b/,
 ];
+// Titles without case or punctuation, so "Pull-Apart" and "pull apart" match the same rules.
+export const plain = title => String(title ?? '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+// Rear delt work, shared with the set counter in engine.js so the two always agree. A reverse grip fly is still a chest fly.
+export const REAR_FLY = /rear delt|rear lateral|rear lat raise|bent over lateral|bent over.*\blat(eral)? raise|\breverse (?!grip).*\b(fly|flys|flye|flies|flyes|pec|butterfly)\b|\b(fly|flys|flye|flies|flyes|pec deck|butterfly) reverse\b(?! grip)/;
+export const REAR = new RegExp(`${REAR_FLY.source}|face pull|pull ?aparts?`);
 const R = (re, key, pattern, ...regions) => ({ re, key, pattern, regions });
 const RULES = [
   // Forearms, then leg curls, before anything that just says "curl"
@@ -39,7 +44,7 @@ const RULES = [
   R(/rear delt.*row|rear delt row/, 'rear_delts:row', 'row', 'delts_rear'),
   R(/face pull/, 'rear_delts:face-pull', 'row', 'delts_rear', 'traps_mid'),
   R(/pull ?aparts?/, 'rear_delts:pull-apart', 'reverse_fly', 'delts_rear', 'traps_mid'),
-  R(/rear delt|reverse (cable |dumbbell |machine )?(fly|flye|flies)|reverse pec|rear lat|bent over lat|reverse butterfly|butterfly reverse/, 'rear_delts:fly', 'reverse_fly', 'delts_rear'),
+  R(REAR_FLY, 'rear_delts:fly', 'reverse_fly', 'delts_rear'),
   R(/upright row/, 'side_delts:upright-row', 'upright_row', 'delts_side', 'traps_upper'),
   R(/lateral raise|side raise|side lateral|\blat raise/, 'side_delts:lateral-raise', 'lateral_raise', 'delts_side'),
   R(/front raise/, 'front_delts:raise', 'front_raise', 'delts_front'),
@@ -117,7 +122,7 @@ export function movement(t) {
   if (!t || t.is_custom || typeof t.title !== 'string') return UNKNOWN;
   if (t.primary_muscle_group === 'cardio') return UNKNOWN;
   if (cache.has(t.title)) return cache.get(t.title);
-  const s = t.title.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const s = plain(t.title);
   const r = SKIP.some(x => x.test(s)) ? null : RULES.find(x => x.re.test(s));
   const out = r?.key ? Object.freeze({ known: true, key: r.key, pattern: r.pattern, regions: Object.freeze(r.regions) }) : UNKNOWN;
   if (cache.size > 5000) cache.clear();

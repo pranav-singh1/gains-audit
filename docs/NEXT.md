@@ -2,12 +2,12 @@
 
 Follow CLAUDE.md. Run `npm run check` before and after.
 
-## Already changed, not committed yet
-From a review on Dec 23. Look over the diff, then commit it.
-- `engine.js`, `movements.js`: rear and side delt lifts with odd names ("Reverse Cable Fly", "Rear Lateral Raise", "Lat Raise", pull aparts) were counted as front delts or side delts.
-- `engine.js`, `app.js`: one break of more than 10 days no longer drags down the weekly numbers. The page says how many days it left out.
+## Already changed
+From a review on Dec 23.
+- `engine.js`, `movements.js`: rear and side delt lifts with odd names ("Reverse Cable Fly", "Rear Lateral Raise", "Lat Raise", pull aparts) were counted as front delts or side delts. The set counter and the movement table now share one rear delt rule.
+- `engine.js`, `app.js`: one break of more than 10 days no longer drags down the weekly numbers. It needs at least 3 workouts in the 4 weeks and only one gap that long. The page says how many days it left out.
 - `server.mjs`: loads 9 weeks of workouts, since strength trends use 8. It could stop at about 7.
-- `test/counting.test.mjs`: tests for all of it.
+- `test/counting.test.mjs`: tests for the delt names, the break rule, the break message and the 9 week loading. Nothing tests that the message shows up on the page itself.
 
 ## Do now
 1. Reuse Hevy's exercise library for a few minutes per session, so a page reload doesn't download it again. Clear it on logout. Hevy allows 1,000 requests per 5 minutes for the whole server.
