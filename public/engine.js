@@ -94,6 +94,8 @@ export function credit(t) {
   }
   if (p === 'quadriceps' && SQUATS.includes(movement(t).key)) { out.glutes = 1; delete out.hamstrings; }
   if (p === 'glutes' && movement(t).key === 'glutes:hip-thrust') delete out.hamstrings; // same study: they barely grew
+  // Hevy files some hip abduction under glutes and some under abductors. Same movement, so it all counts as abductors.
+  if (!t.pick && p === 'glutes' && movement(t).key === 'glutes:abduction') { out.abductors = 1; delete out.glutes; }
   return out;
 }
 
