@@ -30,3 +30,20 @@ test('one falling lift is enough to not call the muscle up', () => {
   const ws = [...series([80, 82, 84, 86, 88]), ...series([60, 57, 54, 51, 48], 'Chest Fly (Machine)')]; assert.equal(progress({ workouts: ws, templates: LIB, end: now }).muscles.chest, 'unclear');
 });
 test('trendOf survives empty and repeated times', () => { assert.equal(trendOf([]).trend, 'none'); assert.equal(trendOf(Array(6).fill({ t: now, v: 5 })).trend, 'none'); assert.equal(trendOf([0, 1, 2, 3].map(i => ({ t: now + i * 9 * D, v: 100 }))).trend, 'flat'); });
+test('one sudden change on a machine or cable is not called weaker or stronger', () => {
+  for (const id of ['Leg Extension (Machine)', 'Lat Pulldown (Cable)', 'Incline Bench Press (Smith Machine)', 'Triceps Pushdown']) for (const kgs of [[100, 100, 100, 75, 75, 75], [75, 75, 75, 100, 100, 100], [100, 101, 100, 76, 75, 76]]) {
+    const l = lift(series(kgs, id)); assert.equal(l.trend, 'unclear', `${id} ${kgs}`); assert.ok(l.jump && l.vary);
+  }
+  const p = progress({ workouts: series([75, 75, 75, 100, 100, 100], 'Lat Pulldown (Cable)'), templates: LIB, end: now }); assert.equal(p.muscles.lats, 'unclear');
+});
+test('the same change on a barbell still counts, and so do steady changes on a machine', () => {
+  const b = lift(series([100, 100, 100, 75, 75, 75])); assert.equal(b.trend, 'down'); assert.ok(!b.jump && !b.vary);
+  assert.equal(lift(series([60, 62, 64, 66, 68], 'Leg Extension (Machine)')).trend, 'up'); assert.equal(lift(series([68, 66, 64, 62, 60], 'Leg Extension (Machine)')).trend, 'down');
+  assert.equal(lift(series([50, 53, 56, 70, 74, 78], 'Leg Extension (Machine)')).trend, 'up'); // still climbing on both sides of the jump
+});
+test('a muscle that only went up on machines says so, one backed by free weights doesn\'t', () => {
+  // Everything else gets enough sets, so the muscle in question always makes the list.
+  const rest = ['Lateral Raise (Dumbbell)', 'Rear Delt Reverse Fly (Machine)', 'Bicep Curl (Dumbbell)', 'Triceps Pushdown', 'Leg Extension (Machine)', 'Seated Leg Curl (Machine)', 'Hip Thrust (Barbell)', 'Standing Calf Raise (Machine)'].map(t => [t, 6]);
+  const why = id => audit({ workouts: [60, 62, 64, 66, 68].map((kg, i) => W((4 - i) * 7 + 1, [...rest, [id, 1, { weight_kg: kg }]])), templates: LIB, now }).fix.find(f => f.id === (id === BB ? 'low-chest' : 'low-lats')).why;
+  assert.match(why('Lat Pulldown (Cable)'), /same machines/); assert.doesNotMatch(why(BB), /machines/); assert.match(why(BB), /going up/);
+});
