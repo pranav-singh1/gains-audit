@@ -83,6 +83,13 @@ test('squats count fully for glutes and not for hamstrings, other leg lifts keep
   assert.deepEqual(c('Leg Press (Machine)'), { quads: 1, glutes: .5, hamstrings: .5 });
   assert.deepEqual([credit(T('Hip Abduction (Machine)', 'abductors')), credit(T('Hip Adduction (Machine)', 'adductors')), credit(T('Back Extension', 'lower_back', ['glutes']))], [{ abductors: 1 }, { adductors: 1 }, { lower_back: 1, glutes: .5 }]);
 });
+test('hip abduction counts for abductors even when Hevy files it under glutes', () => {
+  for (const [title, second] of [['Clamshell', []], ['Fire Hydrants', []], ['Lateral Band Walks', ['abductors']], ['Lateral Leg Raises', ['abductors']]]) {
+    assert.deepEqual(credit(T(title, 'glutes', second)), { abductors: 1 }, title);
+    assert.deepEqual(credit(T(title, 'glutes', second, { pick: 'glutes' })).glutes, 1, `${title}, picked by hand`);
+  }
+  assert.deepEqual([credit(T('Hip Thrust (Barbell)', 'glutes')), credit(T('Glute Kickback (Machine)', 'glutes'))], [{ glutes: 1 }, { glutes: 1 }]);
+});
 test('the page script parses', () => { const r = spawnSync(process.execPath, ['--check', 'public/app.js'], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); });
 // The page once said "adding about 5" for hamstrings while the chart went up by 9: 6 from leg curls and 3 credited to hip thrusts.
 const THRUST = T('Hip Thrust (Machine)', 'glutes', ['hamstrings']), RDL = 'Romanian Deadlift (Barbell)', CURL = 'Seated Leg Curl (Machine)', twice = ex => [0, 7, 14, 21, 28].flatMap(w => [1, 4].map(d => W(w + d, ex)));

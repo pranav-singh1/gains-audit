@@ -27,7 +27,9 @@ All from general knowledge. The real library needs a login, so check these again
 | Glute Ham Raise | Nordic twin | GHR also moves at the hip |
 | Copenhagen Plank | Adduction | Also a plank |
 | Frog Pumps | Hip thrust twin | Shorter range |
-| Donkey Kicks, Rear Kick | Glute kickback | Machine setups vary |
+| Donkey Kicks | Glute kickback | Machine setups vary |
+| Rear Kick (Machine) | Unknown, so never judged | The title doesn't say enough |
+| Lateral, side and side lying leg raises | Hip abduction | Hanging ones stay ab work |
 | Close Grip Press (Dumbbell) | Close grip bench | Grip width is up to the lifter |
 
 ## Judgment calls

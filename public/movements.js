@@ -53,6 +53,8 @@ const RULES = [
   R(/reverse hyper/, 'glutes:reverse-hyper', 'hip_extension', 'glutes_max', 'hamstrings_hip'),
   R(/pull through/, 'glutes:pull-through', 'hinge', 'glutes_max', 'hamstrings_hip'),
   R(/(glute|donkey|cable|leg|hip) kick ?back|hip extension|donkey kick/, 'glutes:kickback', 'hip_extension', 'glutes_max'),
+  // Lateral, side and side lying leg raises. Hanging ones are ab work, so they fall through.
+  R(/^(?!.*(hanging|parallel bars|captain)).*\b(lateral|side)( lying)? leg (raise|lift)/, 'glutes:abduction', 'hip_abduction', 'glutes_med'),
   R(/abduction|abductor|clam ?shell|lateral (band )?walk|monster walk|fire hydrant/, 'glutes:abduction', 'hip_abduction', 'glutes_med'),
   R(/adduction|adductor|copenhagen/, 'adductors:adduction', 'hip_adduction', 'adductors'),
   // Hinges and lower back
