@@ -45,7 +45,12 @@ button:disabled{opacity:.55;cursor:default}.solid{background:var(--ink);color:va
 </div></header>
 
 <style>
-.log,.chart{padding-block:clamp(20px,2.6vw,34px)}
+main>.results{display:grid;gap:32px clamp(28px,3.4vw,48px);padding-block:clamp(20px,2.4vw,30px)}@media(min-width:1000px){main>.results{grid-template-columns:1.2fr 1fr}}
+.log{margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding-inline:16px}.log[open]{background:none;padding-bottom:18px}
+details.log>summary{width:100%;min-height:52px;padding-block:9px;gap:6px 18px;flex-wrap:wrap;text-decoration:none;font-size:15px;font-weight:400}.log>summary b{font-weight:600}
+.log .more{margin-inline-start:auto;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px}.log[open] .shut,.log:not([open]) .open{display:none}
+.dots{display:flex;gap:3px}.dots i{width:7px;height:9px;border-radius:2px;background:var(--line)}.dots .on{background:var(--set)}.dots i:nth-child(7n+1):not(:first-child){margin-inline-start:5px}
+@media(max-width:560px){.dots{width:100%;gap:2px}.dots i{flex:1;width:auto}.log .more{margin-inline-start:0}}
 .log .sub,.chart .sub{color:var(--soft);margin-top:6px;max-width:68ch}
 .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:8px}.names{margin-top:18px;font-size:13px;color:var(--soft)}.names span{padding-inline-start:2px}
 .day{display:grid;gap:8px}.rest{border-radius:10px;background:var(--panel);padding:9px 11px;color:var(--soft);opacity:.75}
@@ -58,9 +63,10 @@ button:disabled{opacity:.55;cursor:default}.solid{background:var(--ink);color:va
 .row,.scale{display:grid;grid-template-columns:104px minmax(0,1fr) 72px;gap:12px;align-items:center}
 .scale{margin-top:20px;font-size:13px;color:var(--soft);align-items:end}.scale>div{position:relative;height:38px}
 .scale span{position:absolute;bottom:4px;line-height:1.2;padding-inline-end:6px}
-.row{width:100%;min-height:44px;height:44px;padding:0;border:0;border-radius:8px;background:none;text-align:start;font-weight:400;justify-content:stretch}.row:hover b,.row[aria-expanded=true] b{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.row{width:100%;min-height:0;height:var(--rh);padding:0;border:0;border-radius:8px;background:none;text-align:start;font-weight:400;justify-content:stretch}.row:hover b,.row[aria-expanded=true] b{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
 .row b{font-weight:550}.low .row b,.low .v{color:var(--red)}
-.track{height:44px;display:flex;gap:2px;align-items:center;background:linear-gradient(90deg,transparent var(--a),var(--zone) var(--a) var(--b),transparent var(--b));border-inline-start:1px solid var(--line)}
+#bars{--rh:44px}@media(min-width:1000px) and (pointer:fine){#bars{--rh:38px}}
+.track{height:var(--rh);display:flex;gap:2px;align-items:center;background:linear-gradient(90deg,transparent var(--a),var(--zone) var(--a) var(--b),transparent var(--b));border-inline-start:1px solid var(--line)}
 .track i{height:14px;flex:none;border-radius:3px;transition:width .25s}
 .d{background:var(--set)}.i{background:var(--help)}.p{border:1.5px dashed var(--set)}.track i[style="width:0.00%"]{display:none}.low .d{background:var(--red)}.low .i{background:color-mix(in srgb,var(--red) 45%,var(--bg))}
 .v{text-align:end;line-height:1.15;font-weight:600;font-variant-numeric:tabular-nums}.v small{display:block;font-size:13px;line-height:1.2;color:var(--soft);font-weight:500}
@@ -69,22 +75,26 @@ button:disabled{opacity:.55;cursor:default}.solid{background:var(--ink);color:va
 .key{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:14px;font-size:14px;color:var(--soft)}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-inline-end:7px;vertical-align:-2px}
 @media(max-width:560px){.row,.scale{grid-template-columns:86px minmax(0,1fr) 46px;gap:8px}.row{font-size:15px}.chips button{min-height:44px}}
 </style>
-<section class="log"><div class="wrap">
-  <div class="htop"><h2 id="logh">Workouts</h2></div>
+<div class="wrap"><details class="log" id="logbox">
+  <summary><span class="dots" id="dots" aria-hidden="true"></span><span id="latest"></span><span class="more"><span class="shut" id="seeall"></span><span class="open">Hide workouts</span></span></summary>
+  <h2 id="logh">Workouts</h2>
   <p class="sub" id="logsub"></p>
   <div id="cal"></div>
   <div id="routinelist"></div>
-</div></section>
+</details></div>
 <dialog id="wo" aria-labelledby="wotitle"><h3 id="wotitle"></h3><p id="wowhen"></p><ul id="wolist"></ul><div><button id="woclose">Close</button></div></dialog>
-<section class="chart"><div class="wrap">
+<main>
+<div class="wrap results"><section class="chart">
   <div class="htop"><h2>Weekly sets per muscle</h2><span class="src">Sample lifter, not you</span></div>
   <p class="sub" id="charthint"></p>
   <div class="scale" aria-hidden="true"><span style="position:static"></span><div id="scale"></div><span style="position:static"></span></div>
   <div id="bars"></div>
   <p class="key"><span><i class="d"></i>Direct, counts as 1</span><span><i class="i"></i>Helping, counts as half (like biceps on rows)</span><span><i class="p"></i>Added by the fixes you pick</span></p>
   <p class="sub" id="extra" style="font-size:14px"></p>
-  <p class="sub" style="font-size:14px">Treat these as good estimates, not exact numbers. Squats count fully for glutes and not for hamstrings, because that's where two small studies saw growth.</p><div data-ev="glutes"></div>
-</div></section>
+  <details><summary>How we count</summary><p>Treat these as good estimates, not exact numbers. Squats count fully for glutes and not for hamstrings, because that's where two small studies saw growth.</p><div data-ev="glutes"></div></details>
+</section>
+<section><h2 style="margin-bottom:16px">Worth fixing</h2><div class="lists" id="fix"></div><p id="fixmore" hidden></p></section>
+</div>
 
 <style>
 .two{display:grid;gap:clamp(32px,4vw,64px);padding-block:clamp(28px,4vw,56px)}
@@ -104,11 +114,10 @@ summary::-webkit-details-marker{display:none}details p{font-size:14px;padding-bo
 .trend{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding-block:7px}.trend+.trend{border-top:1px solid var(--line)}.trend b{font-weight:600}.trend span{font-weight:600;text-align:end}.trend .up{color:var(--blue)}.trend .quiet{color:var(--soft);font-weight:500}
 @media(min-width:900px){.two{grid-template-columns:1.15fr 1fr}}
 </style>
-<main class="wrap two">
-  <section><h2 style="margin-bottom:16px">Worth fixing</h2><div class="lists" id="fix"></div><p id="fixmore" hidden></p>
-    <div id="tipbox"><h3 style="margin-top:28px;margin-bottom:10px">Optional swaps and tweaks</h3><div class="lists" id="tips"></div></div></section>
+<div class="wrap two">
+  <section id="tipbox"><h2 style="margin-bottom:16px">Optional swaps and tweaks</h2><div class="lists" id="tips"></div></section>
   <section><h2 style="margin-bottom:16px">Stop stressing about</h2><div class="lists" id="relax"></div></section>
-</main>
+</div></main>
 <section class="how"><div class="wrap two" style="padding-block-start:0">
   <section><h2 style="margin-bottom:16px">How hard you train</h2><div class="lists" id="effort"></div></section>
   <section><h2 style="margin-bottom:16px">Strength trends</h2><div class="lists" id="trends"></div></section>

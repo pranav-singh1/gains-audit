@@ -94,7 +94,7 @@ function draw() {
     + (m.stale ? ' You haven\'t logged anything recently, so this uses the last 4 weeks you trained.' : m.workouts < 4 ? ' That\'s not much to go on, so take this as a rough first look.' : '');
 
   days = sessions({ ...data, measured: m }); drawLog();
-  $('charthint').textContent = `Built from ${live ? 'your' : 'the sample lifter\'s'} ${plural(m.workouts, 'workout')} above. Pick a muscle to see exactly which ones.`;
+  $('charthint').textContent = `Built from ${live ? 'your' : 'the sample lifter\'s'} ${plural(m.workouts, 'logged workout')}. Pick a muscle to see exactly which ones.`;
 
   const top = Math.max(24, ...MUSCLES.filter(x => x.core).map(x => Math.max(m.muscles[x.id].perWeek, p.after[x.id]))), W = Math.ceil(top + 1), pc = v => (v / W * 100).toFixed(2) + '%';
   $('scale').innerHTML = [[0, 'Too few'], [LINES.min, 'Best value'], [11, 'Still growing'], [19, 'Small returns']].map(([v, t], i, all) => `<span style="left:${pc(v)};width:${pc((all[i + 1]?.[0] ?? W) - v)}">${t}<br>${v}${i === 3 ? '+' : ''}</span>`).join('');
@@ -132,12 +132,16 @@ const weightUnit = () => { const u = store.get('bw')?.u; return u === 'kg' || u 
 function drawLog() {
   const mine = live ? 'Your' : 'The sample lifter\'s';
   $('logh').textContent = `${mine} ${days.length === 1 ? 'workout' : `${days.length} workouts`}`;
-  $('logsub').textContent = `${live ? 'Straight from your Hevy log.' : 'Made up, so you can look around.'} The latest one is ${days.at(-1).title}, ${date(days.at(-1).t)} at ${clock(days.at(-1).t)}. Each icon is an exercise. Pick a workout to see every set we read.`;
+  $('logsub').textContent = `${live ? 'Straight from your Hevy log.' : 'Made up, so you can look around.'} Each icon is an exercise. Pick a workout to see every set we read.`;
+  const l = days.at(-1), cal = calendar(days);
+  $('latest').innerHTML = `${live ? 'Your latest workout' : 'Their latest workout'}: <b>${esc(l.title)}</b>, ${date(l.t)} at ${clock(l.t)}`;
+  $('seeall').textContent = days.length === 1 ? 'See it' : `See all ${days.length} workouts`;
+  $('dots').innerHTML = cal.flat().map(c => `<i class="${c.workouts.length ? 'on' : ''}"></i>`).join('');
   const tile = d => `<button class="wo" data-w="${d.i}" aria-label="${esc(d.title)}, ${date(d.t)}, ${plural(d.sets, 'set')}. Show what we read"><span class="wd">${date(d.t, { month: 'short', day: 'numeric' })}</span><b>${esc(d.title)}</b><span class="icons">${d.items.slice(0, d.items.length > 10 ? 9 : 10).map(x => `<span class="${x.counted ? '' : 'no'}" title="${esc(x.title)}, ${plural(x.done.length, 'set')}">${icon(x.title, x.muscle)}</span>`).join('')}${d.items.length > 10 ? `<small>+${d.items.length - 9}</small>` : ''}</span><span class="wn">${plural(d.sets, 'set')}</span></button>`;
   const rs = routineLog(data.routines.filter(r => !String(r?.id).startsWith('saved-')), days);
   $('routinelist').innerHTML = rs.length ? `<h3>${live ? 'Your' : 'Their'} ${plural(rs.length, 'saved routine')}</h3><ul>${rs.map(r => `<li><b>${esc(r.title)}</b><span>${plural(r.exercises, 'exercise')}. ${r.times ? `Done ${r.times === 1 ? 'once' : `${r.times} times`}, last on ${date(r.last)}` : 'Not done in these workouts'}</span></li>`).join('')}</ul>` : '';
   $('cal').innerHTML = `<div class="week names" aria-hidden="true">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<span>${x}</span>`).join('')}</div>`
-    + calendar(days).map(w => `<div class="week">${w.map(c => `<div class="day${c.workouts.length ? '' : ' rest'}">${c.workouts.map(tile).join('') || `<span class="wd">${c.date.getDate()}</span>`}</div>`).join('')}</div>`).join('');
+    + cal.map(w => `<div class="week">${w.map(c => `<div class="day${c.workouts.length ? '' : ' rest'}">${c.workouts.map(tile).join('') || `<span class="wd">${c.date.getDate()}</span>`}</div>`).join('')}</div>`).join('');
 }
 
 // Under a muscle: every exercise that fed its number, on which days, and the math.
