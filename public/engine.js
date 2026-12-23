@@ -32,6 +32,8 @@ export const GOALS = {
 export const LINES = { min: 4, good: 10.5, more: 18.5, max: 29.5 };
 export const SESSION_CAP = 11; // Remmert et al.
 export const CUT_FROM = 19, CUT_FLOOR = 11; // Same gym time only trims muscles at 19+ and never leaves one under 11.
+// Most sets we'll add to one workout. Our own limit to keep sessions doable, not a number from a study.
+export const ADD_CAP = 6, LIFT_CAP = 4; // per workout, and per lift in it
 const FIX_CAP = 5;
 export const tierOf = x => x < LINES.min ? 'low' : x < LINES.good ? 'best' : x < LINES.more ? 'more' : x < LINES.max ? 'small' : 'tiny';
 
@@ -275,7 +277,9 @@ const DEFAULTS = {
   chest: /^(chest fly|cable fly|bench press \(dumbbell)/i, lats: /^lat pulldown \(cable\)/i, upper_back: /^(seated cable row|seated row)/i, side_delts: /^(single arm )?lateral raise \((dumbbell|cable)\)/i, rear_delts: /^(rear delt reverse fly|face pull)/i,
   biceps: /^bicep curl \((dumbbell|cable)\)/i, triceps: /^(overhead triceps? extension|triceps? extension) \(cable\)/i, quads: /^leg extension/i, hamstrings: /^seated leg curl/i, glutes: /^hip thrust/i, calves: /^(standing calf raise|calf press|calf extension)/i,
 };
-const UPPER = ['chest', 'lats', 'upper_back', 'side_delts', 'rear_delts', 'front_delts', 'biceps', 'triceps', 'traps', 'forearms'];
+const PUSH = ['chest', 'front_delts', 'side_delts', 'triceps'], PULL = ['lats', 'upper_back', 'rear_delts', 'biceps', 'traps', 'forearms'], LEGS = ['quads', 'hamstrings', 'glutes', 'calves'];
+const UPPER = [...PUSH, ...PULL];
+const FITS = 0.25; // A routine is a leg day, a pull day and so on once a quarter of its sets are.
 
 export function pickExercise(muscle, measured, templates, avoid = new Set()) {
   const pool = templates.filter(t => t && !avoid.has(t.id));
@@ -294,11 +298,16 @@ export function plan({ picked, routines, templates, workouts, measured, sameTime
   const byId = new Map(templates.filter(Boolean).map(t => [t.id, t])), { window: win, weeks } = measured;
   const recent = workouts.filter(w => { const t = Date.parse(w?.start_time); return t >= win.start && t <= win.end; });
   const shift = (t, sets, freq) => { for (const [m, w] of Object.entries(credit(t))) after[m] += sets * w * freq; };
-  const rs = (routines ?? []).filter(Boolean).map(r => {
-    const freq = recent.filter(w => w.routine_id ? w.routine_id === r.id : w.title === r.title).length / weeks, vol = {}, list = (r.exercises ?? []).filter(e => e?.exercise_template_id);
-    for (const e of list) for (const [m, w] of Object.entries(credit(byId.get(e.exercise_template_id) ?? {}))) vol[m] = (vol[m] ?? 0) + w * countSets(e);
-    return { r, list, freq, vol, changes: [] };
-  }).filter(x => x.list.length && x.freq >= 0.25);
+  // A workout belongs to the routine it was started from. If that one is gone, say it was deleted and rebuilt, go by name.
+  const mine = (routines ?? []).filter(Boolean), ids = new Set(mine.map(r => r.id));
+  const from = (w, r) => ids.has(w.routine_id) ? w.routine_id === r.id : !!w.title && w.title === r.title;
+  const all = mine.map(r => {
+    const freq = recent.filter(w => from(w, r)).length / weeks, vol = {}, direct = {}, list = (r.exercises ?? []).filter(e => e?.exercise_template_id);
+    for (const e of list) for (const [m, w] of Object.entries(credit(byId.get(e.exercise_template_id) ?? {}))) { vol[m] = (vol[m] ?? 0) + w * countSets(e); if (w === 1) direct[m] = (direct[m] ?? 0) + countSets(e); }
+    const sum = ms => ms.reduce((s, m) => s + (direct[m] ?? 0), 0), total = sum([...UPPER, ...LEGS]);
+    return { r, list, freq, vol, direct, share: ms => total ? sum(ms) / total : 0, changes: [] };
+  }).filter(x => x.list.length);
+  const rs = all.filter(x => x.freq >= 0.25), idle = all.filter(x => !x.freq);
   const has = (x, id) => x.list.some(e => e.exercise_template_id === id);
   const swaps = picked.filter(f => f.kind === 'swap'), dropped = new Set(swaps.map(f => f.swap.from));
 
@@ -315,13 +324,27 @@ export function plan({ picked, routines, templates, workouts, measured, sameTime
   for (const f of picked.filter(f => f.kind !== 'swap')) {
     // Never add sets to a lift that's being swapped out.
     const ex = pickExercise(f.muscle, measured, templates, dropped);
-    if (!ex || !rs.length) { unplaced.push({ kind: 'add', muscle: f.muscle, add: f.add, exercise: ex?.title ?? null }); continue; }
-    const side = UPPER.includes(f.muscle);
+    const miss = (why, add = f.add, more = {}) => unplaced.push({ kind: 'add', why, muscle: f.muscle, add, exercise: ex?.title ?? null, ...more });
+    if (!ex || !rs.length) { miss('none'); continue; }
+    const side = UPPER.includes(f.muscle) ? UPPER : LEGS, group = [PUSH, PULL, LEGS].find(g => g.includes(f.muscle));
     const there = x => has(x, ex.id) || x.changes.some(c => c.type === 'swap' && c.template.id === ex.id);
-    const fit = x => (there(x) ? 100 : 0) + Object.entries(x.vol).reduce((s, [m, v]) => s + (UPPER.includes(m) === side ? v : -v), 0) - 4 * x.changes.filter(c => c.type === 'add').length;
-    const use = [...rs].sort((a, b) => fit(b) - fit(a)).slice(0, f.add <= 3 ? 1 : 2);
-    const total = use.reduce((s, x) => s + x.freq, 0), each = Math.min(4, Math.max(2, Math.round(f.add / total)));
-    for (const x of use) { x.changes.push({ type: 'add', muscle: f.muscle, template: ex, sets: each, existing: there(x) }); shift(ex, each, x.freq); }
+    // Leg work goes on days with leg work, and upper on upper. Push or pull days win over other upper days. A lift that's already there always fits.
+    const ok = rs.filter(x => there(x) || x.share(side) >= FITS), best = ok.filter(x => there(x) || x.direct[f.muscle] || x.share(group) >= FITS);
+    if (!ok.length) {
+      const old = idle.filter(x => x.direct[f.muscle] && x.share(side) >= FITS).sort((a, b) => b.direct[f.muscle] - a.direct[f.muscle])[0];
+      if (old) miss('idle', f.add, { routine: old.r.title ?? 'Routine' }); else miss('nofit');
+      continue;
+    }
+    const added = x => x.changes.filter(c => c.type === 'add');
+    const room = x => Math.floor(Math.min(ADD_CAP - added(x).reduce((s, c) => s + c.sets, 0), SESSION_CAP - (x.vol[f.muscle] ?? 0) - added(x).reduce((s, c) => s + c.sets * (credit(c.template)[f.muscle] ?? 0), 0)));
+    const fit = x => (there(x) ? 100 : 0) + Object.entries(x.vol).reduce((s, [m, v]) => s + (side.includes(m) ? v : -v), 0) - 4 * added(x).length;
+    const open = [best, ok].map(xs => xs.filter(x => room(x) >= 2)).find(xs => xs.length) ?? [];
+    const use = open.sort((a, b) => fit(b) - fit(a)).slice(0, f.add <= 3 ? 1 : 2);
+    if (!use.length) { miss('full'); continue; }
+    const total = use.reduce((s, x) => s + x.freq, 0), each = Math.min(LIFT_CAP, Math.max(2, Math.round(f.add / total)));
+    let short = f.add; // what the fix asked for, minus what fits
+    for (const x of use) { const sets = Math.min(each, room(x)); short -= sets * x.freq; x.changes.push({ type: 'add', muscle: f.muscle, template: ex, sets, existing: there(x) }); shift(ex, sets, x.freq); }
+    if (Math.round(short) >= 2) miss('full', Math.round(short));
   }
   if (sameTime) {
     const focus = GOALS[goal]?.focus ?? [], rich = new Set(CORE.filter(m => after[m] >= CUT_FROM && !focus.includes(m)));
@@ -341,6 +364,21 @@ export function plan({ picked, routines, templates, workouts, measured, sameTime
     }
   }
   return { routines: rs.filter(x => x.changes.length), after, unplaced, traded };
+}
+
+// Plain sentences for whatever plan() couldn't place, and why.
+export function leftovers(unplaced) {
+  const why = k => unplaced.filter(u => u.kind === 'add' && u.why === k), sets = us => list(us.map(u => `${u.add} sets a week of ${u.exercise ?? low1(nameOf(u.muscle))}`)), out = [];
+  for (const title of new Set(why('idle').map(u => u.routine))) out.push(`Your routine ${title} already trains your ${list(why('idle').filter(u => u.routine === title).map(u => low1(nameOf(u.muscle))))}, but we don't see it in the workouts we counted. Try running it again before you add more.`);
+  for (const [side, day] of [[LEGS, 'leg'], [UPPER, 'upper body']]) {
+    const us = why('nofit').filter(u => side.includes(u.muscle));
+    if (us.length) out.push(`None of the routines you've been running have much ${day} work, so we didn't squeeze this in: ${sets(us)}. ${side === LEGS ? 'A leg' : 'An upper body'} day would be a better spot.`);
+  }
+  if (why('full').length) out.push(`Not everything fit, so save this for later: ${sets(why('full'))}. To keep workouts doable, we add at most ${LIFT_CAP} sets per lift and ${ADD_CAP} per workout. Those limits are our call, not from a study.`);
+  if (why('none').length) out.push(`We couldn't match this to a saved routine, so add it yourself: ${sets(why('none'))}.`);
+  const sw = unplaced.filter(u => u.kind === 'swap');
+  if (sw.length) out.push(`We couldn't place this in a routine, so do it yourself: ${list(sw.map(u => `swap ${u.from} for ${u.to}`))}.`);
+  return out;
 }
 
 const int = v => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; };

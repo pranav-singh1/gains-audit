@@ -1,4 +1,4 @@
-import { MUSCLES, GOALS, LINES, CUT_FROM, audit, plan, routineCopy, tierOf, nameOf, r1, breakNote } from './engine.js';
+import { MUSCLES, GOALS, LINES, CUT_FROM, audit, plan, leftovers, routineCopy, tierOf, nameOf, r1, breakNote } from './engine.js';
 import { EVIDENCE } from './evidence.js';
 import { protein as proteinFor, guide, FOOD } from './nutrition.js';
 import { cardData, drawCard } from './share.js';
@@ -99,14 +99,14 @@ function draw() {
   $('relax').innerHTML = a.relax.map(item).join('');
 
   $('plan').innerHTML = p.routines.map(x => `<div><h3>${esc(x.r.title)}</h3><ul>${x.changes.map(change).join('')}</ul></div>`).join('');
-  const none = !p.routines.length, todo = p.unplaced.map(u => u.kind === 'swap' ? `swap ${u.from} for ${u.to}` : `add ${u.add} sets a week of ${u.exercise ?? nameOf(u.muscle).toLowerCase()}`).join(', ');
+  const none = !p.routines.length, todo = leftovers(p.unplaced).join(' ');
   const t = p.traded, room = MUSCLES.some(x => x.core && m.muscles[x.id].perWeek >= CUT_FROM);
   $('samenote').textContent = !same ? 'Trades added sets for cuts from muscles at 19 or more sets a week. Nothing gets cut below 11.'
     : !t.added ? 'No sets to trade yet. Pick a fix to add first.' : t.cut === t.added ? `Traded ${t.added} added sets for ${t.cut} cut sets, so your sessions stay about as long.`
     : t.cut ? `Traded ${t.cut} of the ${t.added} added sets. The rest had nothing safe to cut in the same routine, so those sessions run a bit longer.`
     : room ? 'We couldn\'t trade any. Cutting would leave a muscle under 11 sets, or the sets are in a different routine.' : 'No muscle is at 19 or more sets, so there\'s nothing to trade.';
-  $('planline').textContent = none ? (picked.length ? `We couldn't match your recent workouts to a saved routine, so do this yourself: ${todo}.` : a.fix.some(f => f.kind === 'add') || a.overlap.length ? 'Pick a fix or a swap above to see how it changes your routines.' : 'No changes needed.')
-    : 'We spread the sets you picked over the routines you already run. We use exercises you already do when we can.' + (todo ? ` We couldn't place everything, so do this yourself: ${todo}.` : '');
+  $('planline').textContent = none ? (picked.length ? todo : a.fix.some(f => f.kind === 'add') || a.overlap.length ? 'Pick a fix or a swap above to see how it changes your routines.' : 'No changes needed.')
+    : 'We spread the sets you picked over the routines you already run. We use exercises you already do when we can.' + (todo && ` ${todo}`);
   $('save').hidden = none; $('save').disabled = !live || saved;
   $('save').textContent = saved ? 'Saved' : `Save ${p.routines.length === 1 ? 'a copy' : `${p.routines.length} copies`} to Hevy`;
   if (!saved) $('savenote').textContent = none ? '' : live ? 'Saves new routines with "(audit)" in the name. Your originals don\'t change.' : 'This is a made-up lifter. Connect Hevy to save changes to your own routines.';
