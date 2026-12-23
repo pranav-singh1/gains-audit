@@ -59,10 +59,10 @@ No Hevy login needed for steps 1 and 2.
 1. Open the live link (PENDING). You'll see a made-up sample lifter.
 2. Under "Worth fixing", untick an item and watch "Your updated routines" change.
 3. Press **Connect Hevy** and approve it. The page now uses your own workouts.
-4. Check that the weekly sets per muscle look right to you.
+4. Check the calendar shows your workouts. Pick one to see the sets we read. Then pick a muscle in the chart to see which workouts made its number.
 5. If there's a swap under "Optional swaps and tweaks", tick it.
 6. Turn on **Keep my gym time about the same**. It only trades sets when a muscle is at 19 or more a week.
-7. Press the save button under "Your updated routines" (like **Save 4 copies to Hevy**) and confirm. In Hevy, look for routines ending in "(audit)". You can delete them any time.
+7. Press the save button under "Your updated routines" (like **Save 4 copies to Hevy**) and confirm. Hevy's free plan holds 4 routines, so with a full account you'll see steps to do by hand instead. Delete a routine in Hevy and press **I made room, check again** to test saving. In Hevy, look for routines ending in "(audit)". You can delete them any time.
 8. Press **Make a share card**, then **Download**.
 9. Press **Disconnect**.
 
@@ -72,13 +72,13 @@ Works best with 4 weeks of workouts, saved routines and RPE logged on some sets.
 
 All three show sample data from a made-up lifter, not a real user.
 
-1. Weekly sets per muscle.
+1. The workout calendar and weekly sets per muscle.
 
    ![Sample data: headline and weekly sets per muscle](screenshots/1-sets-per-muscle-sample-data.png)
 2. What's worth fixing and what to stop stressing about, with one study open.
 
    ![Sample data: the two lists with a study open](screenshots/2-two-lists-sample-data.png)
-3. Updated routines with a swap, an add and a cut.
+3. Updated routines with adds, for a lifter whose 4 free routine slots are full.
 
    ![Sample data: updated routines](screenshots/3-updated-routines-sample-data.png)
 

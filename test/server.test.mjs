@@ -10,7 +10,7 @@ const fake = http.createServer(async (q, r) => {
     H.refreshes++; await new Promise(z => setTimeout(z, 30)); return p.get('refresh_token') === H.refresh ? send(200, issue()) : send(400, {}); }
   if (q.headers.authorization !== 'Bearer ' + H.live) return send(401, {});
   const all = { '/v1/workouts': ['workouts', demo.workouts()], '/v1/exercise_templates': ['exercise_templates', demo.templates], '/v1/routines': ['routines', demo.routines] }[u.pathname];
-  if (q.method === 'POST') { if (H.failPost && H.posts.length === 1) return send(400, { error: 'bad set' }); H.posts.push(JSON.parse(b)); return send(201, {}); }
+  if (q.method === 'POST') { if (H.full) return send(H.full, { error: H.full === 403 ? 'no' : 'routine limit exceeded' }); if (H.failPost && H.posts.length === 1) return send(400, { error: 'bad set' }); H.posts.push(JSON.parse(b)); return send(201, {}); }
   const n = +u.searchParams.get('pageSize'), p = +u.searchParams.get('page'), items = [...all[1]].sort((x, y) => (y.start_time ?? '').localeCompare(x.start_time ?? ''));
   if (n > (all[0] === 'exercise_templates' ? 100 : 10)) return send(400, { error: 'pageSize' });
   send(200, { page: p, page_count: Math.ceil(items.length / n), [all[0]]: items.slice((p - 1) * n, p * n) });
@@ -48,6 +48,11 @@ test('saving posts copies, blocks other sites, reports partial saves', async () 
   assert.equal((await post('/api/routines', null, { routines: [R('x')] })).status, 401); assert.equal(H.posts.length, 0);
   H.failPost = true; const r = await post('/api/routines', sid, { routines: [R('A'), R('B')] }), b = await r.json();
   assert.equal(r.status, 502); assert.deepEqual(b.saved, ['A']); assert.match(b.error, /bad set/);
+});
+test('out of routine slots: says so instead of blaming permissions', async () => {
+  const { sid } = await login(), body = { routines: [{ routine: { title: 'Z', exercises: [] } }] };
+  for (const code of [403, 400]) { H.full = code; const b = await (await post('/api/routines', sid, body)).json(); assert.equal(b.full, true); assert.deepEqual(b.saved, []); assert.match(b.error, /limit of 4/); assert.doesNotMatch(b.error, /scope/); }
+  H.full = null;
 });
 test('logout forgets the session, private files are not served', async () => {
   const { sid } = await login(); await post('/api/logout', sid, {}); assert.equal((await get('/api/data', sid)).status, 401);
