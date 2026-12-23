@@ -7,12 +7,20 @@ export function sessions({ workouts, templates, measured }) {
   if (!measured?.window) return [];
   const byId = new Map((templates ?? []).filter(Boolean).map(t => [t.id, t])), { start, end } = measured.window;
   return (workouts ?? []).filter(w => { const t = Date.parse(w?.start_time); return t >= start && t <= end; })
-    .map(w => ({ title: w.title || 'Workout', t: Date.parse(w.start_time), items: (w.exercises ?? []).filter(Boolean).map(ex => {
+    .map(w => ({ title: w.title || 'Workout', t: Date.parse(w.start_time), routine: w.routine_id ?? null, items: (w.exercises ?? []).filter(Boolean).map(ex => {
       const t = byId.get(ex.exercise_template_id), done = (ex.sets ?? []).filter(isWork), counts = t ? credit(t) : {};
-      return { id: ex.exercise_template_id, title: t?.title ?? ex.title ?? 'Unknown exercise', done, credit: counts, counted: Object.keys(counts).length > 0 };
+      return { id: ex.exercise_template_id, title: t?.title ?? ex.title ?? 'Unknown exercise', muscle: t?.primary_muscle_group ?? null, done, credit: counts, counted: Object.keys(counts).length > 0 };
     }).filter(x => x.done.length) }))
     .sort((a, b) => a.t - b.t)
     .map((d, i) => ({ ...d, i, sets: d.items.reduce((s, x) => s + (x.counted ? x.done.length : 0), 0) }));
+}
+
+// The saved routines and when each was last done. Matches workouts the same way plan() in engine.js does.
+export function routineLog(routines, days) {
+  return (routines ?? []).filter(Boolean).map(r => {
+    const did = days.filter(d => d.routine ? d.routine === r.id : d.title === r.title);
+    return { title: r.title ?? 'Routine', exercises: (r.exercises ?? []).filter(Boolean).length, times: did.length, last: did.at(-1)?.t ?? null };
+  });
 }
 
 // The exercises behind one muscle's weekly number, biggest first, with the days they were done.
@@ -20,7 +28,7 @@ export function behind(days, muscle, weeks) {
   const by = new Map();
   for (const d of days) for (const x of d.items) {
     const weight = x.credit[muscle]; if (!weight) continue;
-    const e = by.get(x.id) ?? { id: x.id, title: x.title, weight, sets: 0, days: [] }, last = e.days.at(-1);
+    const e = by.get(x.id) ?? { id: x.id, title: x.title, muscle: x.muscle, weight, sets: 0, days: [] }, last = e.days.at(-1);
     e.sets += x.done.length;
     if (last?.i === d.i) last.sets += x.done.length; else e.days.push({ i: d.i, t: d.t, title: d.title, sets: x.done.length });
     by.set(x.id, e);

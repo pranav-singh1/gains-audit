@@ -18,7 +18,7 @@ Every section was checked with `npm run check` and in Chromium with the sample l
 | 12 | Share card with Download | `share.test.mjs`, downloaded one and looked at it, no requests sent | |
 | 13 | Three review passes | REVIEW.md | |
 | 14 | Clean stop on SIGTERM and SIGINT, `CLIENT_IP_HEADER`, setup messages that fit a hosted site | `hosting.test.mjs` | Not rerun in Docker. Host header names not tried on a real host |
-| 15 | Workout calendar, the sets behind each muscle's number, and a clear label for sample or real data | `log.test.mjs` checks it adds up to the chart's numbers, page | |
+| 15 | Workout calendar with exercise icons, saved routines, the sets behind each muscle's number, and a clear label for sample or real data | `log.test.mjs` checks it adds up to the chart's numbers, page | |
 | 16 | Saving with Hevy's 4 routine limit: picks what fits, steps to do by hand, retries only what's missing | `saving.test.mjs`, `server.test.mjs`, saved to a fake Hevy at 2, 3 and 4 routines | What Hevy really answers at the limit |
 | 17 | Calmer look: softer colours, lighter type, cards | Screenshots at 360, 760 and 1240, light and dark. No sideways scrolling | |
 | 18 | Added sets go on days that fit: leg work needs a day with leg work, push and pull days come first for their muscles. At most 6 added sets a workout. Says what didn't fit and why. Rebuilt routines match by name | `placement.test.mjs`, page with an upper days only lifter | The 6 set limit is a judgment call. Not checked on Pranav's real routines |

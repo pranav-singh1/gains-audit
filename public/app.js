@@ -2,7 +2,8 @@ import { MUSCLES, GOALS, LINES, CUT_FROM, audit, plan, leftovers, routineCopy, t
 import { EVIDENCE } from './evidence.js';
 import { protein as proteinFor, guide, FOOD } from './nutrition.js';
 import { cardData, drawCard } from './share.js';
-import { sessions, behind, setText, calendar } from './log.js';
+import { icon } from './icons.js';
+import { sessions, routineLog, behind, setText, calendar } from './log.js';
 import { FREE_ROUTINES, slots, chooseCopies, handSteps } from './saving.js';
 import * as demo from './demo.js';
 
@@ -78,7 +79,7 @@ function draw() {
   for (const s of document.querySelectorAll('.src')) { s.textContent = live ? 'Your Hevy log' : 'Sample lifter, not you'; s.classList.toggle('mine', live); }
   if (m.empty) {
     $('head').textContent = 'No workouts to audit yet'; $('sub').textContent = 'Log a week or two in Hevy, then come back.';
-    for (const id of ['bars', 'fix', 'tips', 'relax', 'plan', 'scale', 'effort', 'trends']) $(id).innerHTML = '';
+    for (const id of ['cal', 'routinelist', 'bars', 'fix', 'tips', 'relax', 'plan', 'scale', 'effort', 'trends']) $(id).innerHTML = '';
     $('extra').textContent = $('planline').textContent = $('savenote').textContent = ''; $('tipbox').hidden = $('fixmore').hidden = $('samebox').hidden = $('save').hidden = $('room').hidden = $('copysteps').hidden = true; $('samenote').textContent = ''; return;
   }
   $('samebox').hidden = false;
@@ -124,14 +125,17 @@ function draw() {
 }
 
 const date = (t, o = { weekday: 'short', month: 'short', day: 'numeric' }) => new Date(t).toLocaleDateString(undefined, o);
+const clock = t => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const weightUnit = () => { const u = store.get('bw')?.u; return u === 'kg' || u === 'lb' ? u : /-(US|LR|MM)$/i.test(navigator.language) ? 'lb' : 'kg'; };
 
-// The calendar: one tile per logged workout, one block per exercise, wider for more sets.
+// The calendar: one tile per logged workout, one icon per exercise. Then the saved routines.
 function drawLog() {
   const mine = live ? 'Your' : 'The sample lifter\'s';
   $('logh').textContent = `${mine} ${days.length === 1 ? 'workout' : `${days.length} workouts`}`;
-  $('logsub').textContent = `${live ? 'Straight from your Hevy log.' : 'Made up, so you can look around.'} Each block is an exercise, and wider means more sets. Pick a workout to see every set we read.`;
-  const tile = d => `<button class="wo" data-w="${d.i}" aria-label="${esc(d.title)}, ${date(d.t)}, ${plural(d.sets, 'set')}. Show what we read"><span class="wd">${date(d.t, { month: 'short', day: 'numeric' })}</span><b>${esc(d.title)}</b><span class="strip">${d.items.map(x => `<i class="${x.counted ? '' : 'no'}" style="flex:${x.done.length}" title="${esc(x.title)}, ${plural(x.done.length, 'set')}"></i>`).join('')}</span><span class="wn">${plural(d.sets, 'set')}</span></button>`;
+  $('logsub').textContent = `${live ? 'Straight from your Hevy log.' : 'Made up, so you can look around.'} The latest one is ${days.at(-1).title}, ${date(days.at(-1).t)} at ${clock(days.at(-1).t)}. Each icon is an exercise. Pick a workout to see every set we read.`;
+  const tile = d => `<button class="wo" data-w="${d.i}" aria-label="${esc(d.title)}, ${date(d.t)}, ${plural(d.sets, 'set')}. Show what we read"><span class="wd">${date(d.t, { month: 'short', day: 'numeric' })}</span><b>${esc(d.title)}</b><span class="icons">${d.items.slice(0, d.items.length > 10 ? 9 : 10).map(x => `<span class="${x.counted ? '' : 'no'}" title="${esc(x.title)}, ${plural(x.done.length, 'set')}">${icon(x.title, x.muscle)}</span>`).join('')}${d.items.length > 10 ? `<small>+${d.items.length - 9}</small>` : ''}</span><span class="wn">${plural(d.sets, 'set')}</span></button>`;
+  const rs = routineLog(data.routines.filter(r => !String(r?.id).startsWith('saved-')), days);
+  $('routinelist').innerHTML = rs.length ? `<h3>${live ? 'Your' : 'Their'} ${plural(rs.length, 'saved routine')}</h3><ul>${rs.map(r => `<li><b>${esc(r.title)}</b><span>${plural(r.exercises, 'exercise')}. ${r.times ? `Done ${r.times === 1 ? 'once' : `${r.times} times`}, last on ${date(r.last)}` : 'Not done in these workouts'}</span></li>`).join('')}</ul>` : '';
   $('cal').innerHTML = `<div class="week names" aria-hidden="true">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<span>${x}</span>`).join('')}</div>`
     + calendar(days).map(w => `<div class="week">${w.map(c => `<div class="day${c.workouts.length ? '' : ' rest'}">${c.workouts.map(tile).join('') || `<span class="wd">${c.date.getDate()}</span>`}</div>`).join('')}</div>`).join('');
 }
@@ -141,12 +145,12 @@ function proof(x, m) {
   const b = behind(days, x.id, m.weeks), line = [b.direct ? plural(b.direct, 'direct set') : '', b.helping ? `${plural(b.helping, 'helping set')} at half credit` : ''].filter(Boolean).join(' + ');
   if (!b.exercises.length) return `<div class="proof"><p>None of the ${plural(m.workouts, 'workout')} we read had a set for this.</p></div>`;
   return `<div class="proof"><p>${line}, over ${plural(r1(m.weeks), 'week')}, comes to <b>${r1(b.perWeek)} a week</b>.</p>${b.exercises.map(e =>
-    `<div class="ex"><p><b>${esc(e.title)}</b> <span>${e.weight === 1 ? 'direct' : 'helping, counts half'}, ${r1(e.perWeek)} a week</span></p><div class="chips">${e.days.map(d => `<button data-w="${d.i}" aria-label="${date(d.t)}, ${plural(d.sets, 'set')}. Open ${esc(d.title)}">${date(d.t, { month: 'short', day: 'numeric' })} <b>${plural(d.sets, 'set')}</b></button>`).join('')}</div></div>`).join('')}</div>`;
+    `<div class="ex"><p>${icon(e.title, e.muscle)}<b>${esc(e.title)}</b> <span>${e.weight === 1 ? 'direct' : 'helping, counts half'}, ${r1(e.perWeek)} a week</span></p><div class="chips">${e.days.map(d => `<button data-w="${d.i}" aria-label="${date(d.t)}, ${plural(d.sets, 'set')}. Open ${esc(d.title)}">${date(d.t, { month: 'short', day: 'numeric' })} <b>${plural(d.sets, 'set')}</b></button>`).join('')}</div></div>`).join('')}</div>`;
 }
 function openWorkout(i) {
   const d = days[i]; if (!d) return;
-  $('wotitle').textContent = d.title; $('wowhen').textContent = `${live ? 'From your Hevy log' : 'Made-up sample workout'}, ${date(d.t, { weekday: 'long', month: 'long', day: 'numeric' })}`;
-  $('wolist').innerHTML = d.items.map(x => `<li><b>${esc(x.title)}</b><span>${plural(x.done.length, 'set')}: ${esc(setText(x.done, weightUnit()))}</span><small>${x.counted ? 'Counts for ' + Object.entries(x.credit).sort((a, b) => b[1] - a[1]).map(([k, w]) => `${nameOf(k).toLowerCase()} ${r1(w * x.done.length)}`).join(', ') : 'Not counted toward any muscle'}</small></li>`).join('') || '<li>No finished sets in this one.</li>';
+  $('wotitle').textContent = d.title; $('wowhen').textContent = `${live ? 'From your Hevy log' : 'Made-up sample workout'}, ${date(d.t, { weekday: 'long', month: 'long', day: 'numeric' })} at ${clock(d.t)}`;
+  $('wolist').innerHTML = d.items.map(x => `<li>${icon(x.title, x.muscle)}<b>${esc(x.title)}</b><span>${plural(x.done.length, 'set')}: ${esc(setText(x.done, weightUnit()))}</span><small>${x.counted ? 'Counts for ' + Object.entries(x.credit).sort((a, b) => b[1] - a[1]).map(([k, w]) => `${nameOf(k).toLowerCase()} ${r1(w * x.done.length)}`).join(', ') : 'Not counted toward any muscle'}</small></li>`).join('') || '<li>No finished sets in this one.</li>';
   $('wo').showModal();
 }
 for (const id of ['cal', 'bars']) $(id).addEventListener('click', e => {

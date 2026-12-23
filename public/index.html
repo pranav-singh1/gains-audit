@@ -51,9 +51,10 @@ button:disabled{opacity:.55;cursor:default}.solid{background:var(--ink);color:va
 .day{display:grid;gap:8px}.rest{border-radius:10px;background:var(--panel);padding:9px 11px;color:var(--soft);opacity:.75}
 .wo{display:grid;gap:5px;align-content:start;justify-content:stretch;justify-items:start;width:100%;min-height:104px;padding:9px 11px;text-align:start;line-height:1.3}.wo:hover,.chips button:hover{border-color:var(--set)}
 .wd,.wn{font-size:13px;color:var(--soft);font-weight:500}.wo b{font-size:15px;font-weight:600;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.strip{display:flex;gap:2px;width:100%;height:10px;margin-top:auto}.strip i{background:var(--set);border-radius:2px}.strip .no{background:var(--line)}
-@media(max-width:760px){.week.names,.rest{display:none}.week{grid-template-columns:1fr}.wo{min-height:0;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:4px 10px}.strip{grid-column:2/-1;grid-row:2;height:8px}.wn{grid-column:3;grid-row:1}}
-#wo{width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 32px)}#wowhen{color:var(--soft);font-size:14px}#wo ul{list-style:none;padding:0;margin-block:14px 0}#wo li{display:grid;gap:1px;padding-block:10px;border-top:1px solid var(--line)}#wo li b{font-weight:600}#wo li span{font-size:15px}#wo li small{font-size:13px;color:var(--soft)}
+.ico{width:22px;height:22px;flex:none;vertical-align:-5px;fill:none;stroke:var(--set);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.icons{display:flex;flex-wrap:wrap;gap:3px 4px;align-items:center;min-height:22px}.icons>span{display:flex}.icons .no .ico{stroke:var(--soft);opacity:.6}.icons small{color:var(--soft)}.ex .ico{margin-inline-end:7px}
+#routinelist{margin-top:20px}#routinelist ul{display:grid;gap:8px;margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}#routinelist li{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 13px;display:grid}#routinelist b{font-weight:600}#routinelist span{font-size:14px;color:var(--soft)}
+@media(max-width:760px){.week.names,.rest{display:none}.week{grid-template-columns:1fr}.wo{min-height:0;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:4px 10px}.icons{grid-column:2/-1;grid-row:2}.wn{grid-column:3;grid-row:1}}
+#wo{width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 32px)}#wowhen{color:var(--soft);font-size:14px}#wo ul{list-style:none;padding:0;margin-block:14px 0}#wo li{display:grid;grid-template-columns:36px minmax(0,1fr);gap:1px 0;padding-block:10px;border-top:1px solid var(--line)}#wo li>*{grid-column:2}#wo li>.ico{grid-column:1;grid-row:1/4;width:26px;height:26px;margin-top:2px}#wo li b{font-weight:600}#wo li span{font-size:15px}#wo li small{font-size:13px;color:var(--soft)}
 .row,.scale{display:grid;grid-template-columns:104px minmax(0,1fr) 72px;gap:12px;align-items:center}
 .scale{margin-top:20px;font-size:13px;color:var(--soft);align-items:end}.scale>div{position:relative;height:38px}
 .scale span{position:absolute;bottom:4px;line-height:1.2;padding-inline-end:6px}
@@ -72,6 +73,7 @@ button:disabled{opacity:.55;cursor:default}.solid{background:var(--ink);color:va
   <div class="htop"><h2 id="logh">Workouts</h2></div>
   <p class="sub" id="logsub"></p>
   <div id="cal"></div>
+  <div id="routinelist"></div>
 </div></section>
 <dialog id="wo" aria-labelledby="wotitle"><h3 id="wotitle"></h3><p id="wowhen"></p><ul id="wolist"></ul><div><button id="woclose">Close</button></div></dialog>
 <section class="chart"><div class="wrap">
