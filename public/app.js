@@ -1,4 +1,4 @@
-import { MUSCLES, GOALS, LINES, CUT_FROM, audit, plan, routineCopy, tierOf, nameOf, r1 } from './engine.js';
+import { MUSCLES, GOALS, LINES, CUT_FROM, audit, plan, routineCopy, tierOf, nameOf, r1, breakNote } from './engine.js';
 import { EVIDENCE } from './evidence.js';
 import { protein as proteinFor, guide, FOOD } from './nutrition.js';
 import { cardData, drawCard } from './share.js';
@@ -86,6 +86,7 @@ function draw() {
   $('head').textContent = n ? `${plural(n, 'thing')} worth fixing, ${a.relax.length} to stop stressing about` : 'Nothing big to fix. Keep doing what you\'re doing.';
   const day = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   $('sub').textContent = `${live ? 'From your own Hevy log:' : 'This is a made-up lifter. Connect Hevy to see your own. Based on'} ${plural(m.workouts, 'workout')} and ${plural(m.sets, 'hard set')} from ${day(m.window.start)} to ${day(m.window.end)}.`
+    + breakNote(m)
     + (m.stale ? ' You haven\'t logged anything recently, so this uses the last 4 weeks you trained.' : m.workouts < 4 ? ' That\'s not much to go on, so take this as a rough first look.' : '');
 
   days = sessions({ ...data, measured: m }); drawLog();
@@ -213,7 +214,7 @@ document.querySelectorAll('[data-ev]').forEach(d => { d.innerHTML = study(d.data
 $('connect').addEventListener('click', async () => {
   if (live) { try { await post('/api/logout', {}); } catch {} location.reload(); return; }
   if (!server) return say('This preview only has the sample lifter. Connecting Hevy works when you run the app on your laptop.');
-  if (!server.configured) return say('Add your Hevy client ID and secret to the .env file, then restart the server.');
+  if (!server.configured) return say('Connecting to Hevy isn\'t set up on this site yet. You can still look around with the sample lifter.');
   location.href = '/login';
 });
 $('plan').addEventListener('change', e => { const l = e.target.closest('[data-copy]'); if (!l) return; picks.set(l.dataset.copy, e.target.checked); drawSave(current, !current.routines.length); });

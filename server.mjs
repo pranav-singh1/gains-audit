@@ -2,7 +2,8 @@
 // No dependencies. Tokens live in memory only, so restarting the server forgets everyone.
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -13,6 +14,8 @@ const { HEVY_CLIENT_ID: ID, HEVY_CLIENT_SECRET: SECRET, HEVY_WEB = 'https://hevy
 const PORT = Number(process.env.PORT ?? 3000), HOST = process.env.HOST ?? '127.0.0.1';
 // Only set TRUST_PROXY=1 behind a proxy that adds the visitor's address to the end of X-Forwarded-For.
 const PROXY = process.env.TRUST_PROXY === '1';
+// Or name one header the host always sets itself, like cf-connecting-ip. Visitors must not be able to fake it.
+const IP_HEADER = process.env.CLIENT_IP_HEADER?.trim().toLowerCase();
 const REDIRECT = process.env.HEVY_REDIRECT_URI ?? `http://localhost:${PORT}/auth/callback`;
 const ORIGIN = new URL(REDIRECT).origin, SECURE = ORIGIN.startsWith('https:') ? '; Secure' : '';
 const sessions = new Map(), MAX_AGE = 12 * 36e5, MAX_SESSIONS = Number(process.env.MAX_SESSIONS) || 1000;
@@ -32,7 +35,11 @@ const same = (a, b) => { const x = Buffer.from(a ?? ''), y = Buffer.from(b ?? ''
 class Fail extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 
 // Counts login steps per address. Map keeps insertion order, so the front is always the oldest.
-const address = req => (PROXY && req.headers['x-forwarded-for']?.split(',').at(-1).trim()) || req.socket.remoteAddress || 'unknown';
+function address(req) {
+  const socket = req.socket.remoteAddress || 'unknown';
+  if (IP_HEADER) { const ip = String(req.headers[IP_HEADER] ?? '').trim(); return isIP(ip) ? ip : socket; }
+  return (PROXY && req.headers['x-forwarded-for']?.split(',').at(-1).trim()) || socket;
+}
 function limitLogin(req) {
   const now = Date.now(), who = address(req).slice(0, 64);
   if (now - (tries.get(who)?.since ?? 0) > TRY_WINDOW) tries.delete(who);
@@ -55,7 +62,10 @@ setInterval(() => {
 
 async function token(params) {
   const r = await fetch(`${HEVY_WEB}/api/token`, { method: 'POST', body: new URLSearchParams({ ...params, client_id: ID, client_secret: SECRET }), signal: AbortSignal.timeout(20000) });
-  if (!r.ok) throw new Fail(401, `Hevy turned down the login (${r.status}). Check the client ID and secret in .env.`);
+  if (!r.ok) {
+    console.error(`Hevy turned down a login (${r.status}). If this keeps happening, check HEVY_CLIENT_ID and HEVY_CLIENT_SECRET in .env or your host's settings.`);
+    throw new Fail(401, `Hevy turned down the login (${r.status}). Try connecting again.`);
+  }
   return r.json();
 }
 // Refresh tokens work once, so two requests must never refresh at the same time.
@@ -88,9 +98,9 @@ async function pages(s, route, key, size, stop = () => false) {
   return out;
 }
 async function load(s) {
-  // Newest first. Go back until there are 5 weeks before the latest workout, enough for a full 4 week audit.
+  // Newest first. Go back 9 weeks from the latest workout: 4 for the audit, 8 for strength trends.
   let newest = null;
-  const enough = ws => { const t = ws.map(w => Date.parse(w.start_time)); newest ??= Math.max(...t); return Math.min(...t) < newest - 50 * 864e5; };
+  const enough = ws => { const t = ws.map(w => Date.parse(w.start_time)); newest ??= Math.max(...t); return Math.min(...t) < newest - 63 * 864e5; };
   const [workouts, templates, routines] = await Promise.all([pages(s, '/v1/workouts', 'workouts', 10, enough), pages(s, '/v1/exercise_templates', 'exercise_templates', 100), pages(s, '/v1/routines', 'routines', 10)]);
   const pick = t => ({ id: t.id, title: t.title, primary_muscle_group: t.primary_muscle_group, secondary_muscle_groups: t.secondary_muscle_groups, is_custom: t.is_custom });
   return { username: s.username, workouts, templates: templates.map(pick), routines };
@@ -110,7 +120,7 @@ async function handle(req, res) {
   if (at === 'GET /healthz') return json(res, 200, { ok: true });
   if (at === 'GET /login') {
     limitLogin(req);
-    if (!ID || !SECRET) throw new Fail(500, 'Add HEVY_CLIENT_ID and HEVY_CLIENT_SECRET to .env, then restart the server.');
+    if (!ID || !SECRET) throw new Fail(500, "Connecting to Hevy isn't set up on this site yet. You can still look around with the sample lifter.");
     const state = randomBytes(24).toString('hex');
     return go(res, `${HEVY_WEB}/oauth/authorize?${new URLSearchParams({ client_id: ID, redirect_uri: REDIRECT, state })}`, [cookie('state', state, 600)]);
   }
@@ -158,4 +168,12 @@ export const server = http.createServer({ requestTimeout: 30000, headersTimeout:
   res.writeHead(e.code >= 400 && e.code < 600 ? e.code : 502, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(msg);
   });
 });
-server.listen(PORT, HOST, () => console.log(`Gains Audit is running at ${ORIGIN}${ID && SECRET ? '' : '\nNo Hevy keys found in .env yet, so only the sample lifter will work.'}`));
+server.listen(PORT, HOST, () => console.log(`Gains Audit is running at ${ORIGIN}${ID && SECRET ? '' : '\nNo Hevy keys found in .env or the environment yet, so only the sample lifter will work.'}`));
+
+// Hosts stop the app with SIGTERM. Finish what's running, then leave. Skipped when a test imports this file.
+function stop() {
+  server.close(() => process.exit(0));
+  setInterval(() => server.closeIdleConnections(), 100); // kept-alive connections go idle once their request is done
+  setTimeout(() => process.exit(0), 8000); // Docker force quits at 10 seconds
+}
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, stop);

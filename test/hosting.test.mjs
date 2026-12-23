@@ -1,9 +1,9 @@
 // Going online safely (plan section 7). Real server, fake Hevy.
-import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import http from 'node:http'; import net from 'node:net'; import { readFileSync } from 'node:fs';
-let n = 0, loads = 0; const posts = [];
+import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import http from 'node:http'; import net from 'node:net'; import { spawn } from 'node:child_process'; import { once } from 'node:events'; import { readFileSync } from 'node:fs';
+let n = 0, loads = 0, slow = 40; const posts = [];
 const fake = http.createServer(async (q, r) => { const c = []; for await (const x of q) c.push(x); const u = new URL(q.url, 'http://x'), send = o => { r.writeHead(200); r.end(JSON.stringify(o)); };
   if (u.pathname === '/api/token') return send(new URLSearchParams(Buffer.concat(c).toString()).get('code') === 'odd' ? {} : { access_token: 'a' + ++n, refresh_token: 'r', expires_in: 3600, username: 'u' + n });
-  if (q.method === 'POST') { posts.push(JSON.parse(Buffer.concat(c).toString())); return send({}); } if (u.pathname === '/v1/workouts') { loads++; await new Promise(z => setTimeout(z, 40)); } send({ page: 1, page_count: 1 }); });
+  if (q.method === 'POST') { posts.push(JSON.parse(Buffer.concat(c).toString())); return send({}); } if (u.pathname === '/v1/workouts') { loads++; await new Promise(z => setTimeout(z, slow)); } send({ page: 1, page_count: 1 }); });
 await new Promise(z => fake.listen(4811, z));
 Object.assign(process.env, { HEVY_CLIENT_ID: 'id', HEVY_CLIENT_SECRET: 'shh', HEVY_WEB: 'http://localhost:4811', HEVY_API: 'http://localhost:4811', PORT: '4810', HEVY_REDIRECT_URI: 'http://localhost:4810/auth/callback', MAX_SESSIONS: '3', TRUST_PROXY: '1' }); delete process.env.HOST;
 const { server } = await import('../server.mjs'); if (!server.listening) await new Promise(z => server.once('listening', z));
@@ -39,3 +39,35 @@ test('broken addresses and cookies get a clean answer', async () => {
   assert.equal((await get('/auth/callback?code=good&state=%C3%A9', { cookie: 'state=ab', 'x-forwarded-for': '5.5.5.5' })).headers.get('location'), '/#login-expired');
 });
 test('the Docker image leaves secrets out and does not run as root', () => { const d = readFileSync('Dockerfile', 'utf8'); assert.match(readFileSync('.dockerignore', 'utf8'), /^\.env$/m); assert.match(d, /^USER node$/m); assert.doesNotMatch(d, /COPY \. /); });
+
+// These need their own server process, since settings are read at startup and a signal ends it.
+async function start(t, port, env = {}) {
+  const base = `http://localhost:${port}`, child = spawn(process.execPath, ['server.mjs'], { env: { PATH: process.env.PATH, HEVY_CLIENT_ID: 'id', HEVY_CLIENT_SECRET: 'shh', HEVY_WEB: 'http://localhost:4811', HEVY_API: 'http://localhost:4811', PORT: String(port), HOST: '127.0.0.1', HEVY_REDIRECT_URI: base + '/auth/callback', TRUST_PROXY: '', CLIENT_IP_HEADER: '', ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const exit = once(child, 'exit'); t.after(() => child.kill('SIGKILL'));
+  await Promise.race([once(child.stdout, 'data'), exit.then(([c]) => { throw new Error('server quit early: ' + c); })]);
+  return { child, exit, get: (p, h = {}) => fetch(base + p, { redirect: 'manual', headers: h }) };
+}
+const spam = async (s, h) => { let r; for (let i = 0; i < 41; i++) r = await s.get('/login', typeof h === 'function' ? h(i) : h); return r.status; };
+test('CLIENT_IP_HEADER picks the address for the login limit, ahead of X-Forwarded-For', async t => {
+  const s = await start(t, 4812, { CLIENT_IP_HEADER: 'CF-Connecting-IP', TRUST_PROXY: '1' });
+  assert.equal(await spam(s, i => ({ 'cf-connecting-ip': '9.9.9.9', 'x-forwarded-for': '7.7.7.' + i })), 429);
+  assert.equal((await s.get('/login', { 'cf-connecting-ip': '2001:db8::1', 'x-forwarded-for': '7.7.7.40' })).status, 302, 'another visitor behind the same proxy is fine');
+});
+test('a bad or missing CLIENT_IP_HEADER value falls back to the connection address', async t => {
+  const s = await start(t, 4813, { CLIENT_IP_HEADER: 'x-real-ip', TRUST_PROXY: '1' });
+  assert.equal(await spam(s, i => ({ 'x-real-ip': i % 2 ? 'made-up-' + i : `1.2.3.${i}, 5.6.7.8`, 'x-forwarded-for': '7.7.7.' + i })), 429, 'made up values all count as one address');
+  assert.equal((await s.get('/login')).status, 429, 'no header counts as that address too'); assert.equal((await s.get('/login', { 'x-real-ip': '8.8.8.8' })).status, 302);
+});
+for (const [i, sig] of ['SIGTERM', 'SIGINT'].entries()) test(`${sig} finishes the running request, then exits 0`, async t => {
+  const s = await start(t, 4814 + i), a = await s.get('/login'), st = jar(a)[0], sid = jar(await s.get(`/auth/callback?code=good&state=${st.split('=')[1]}`, { cookie: st })).find(c => /^sid=./.test(c));
+  slow = 600; t.after(() => { slow = 40; }); const before = loads, running = s.get('/api/data', { cookie: sid }).then(async r => [r.status, await r.json()]);
+  while (loads === before) await new Promise(z => setTimeout(z, 5));
+  const at = Date.now(); s.child.kill(sig); await new Promise(z => setTimeout(z, 200));
+  await assert.rejects(new Promise((ok, no) => net.connect(4814 + i, '127.0.0.1', ok).on('error', no)), /ECONNREFUSED/, 'no new visitors');
+  const [status, body] = await running; assert.equal(status, 200); assert.deepEqual(body.workouts, []);
+  assert.deepEqual(await s.exit, [0, null]); assert.ok(Date.now() - at < 4000, 'does not wait for the fallback');
+});
+test('visitors are never told to edit .env', async t => {
+  const s = await start(t, 4816, { HEVY_CLIENT_ID: '', HEVY_CLIENT_SECRET: '' }), r = await s.get('/login'), msg = await r.text(); assert.equal(r.status, 500); assert.match(msg, /isn't set up on this site/); assert.doesNotMatch(msg, /\.env|HEVY_/);
+  assert.doesNotMatch(readFileSync('public/app.js', 'utf8'), /\.env\b/);
+});
