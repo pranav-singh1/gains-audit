@@ -89,7 +89,7 @@ Used the page at 360 and 390 px.
 Known limits:
 - Disconnect deletes our tokens but doesn't cancel them at Hevy.
 - Styles still allow inline CSS, because the page uses it.
-- Without `TRUST_PROXY=1` behind a proxy, everyone shares one login limit.
+- Without `TRUST_PROXY=1` or `CLIENT_IP_HEADER` behind a proxy, everyone shares one login limit.
 
 ## Fake lifters
 360 logs from a fixed seed. They found one crash: an empty entry in a saved routine. Fixed. I also broke the code on purpose in 6 places. Two of those weren't caught at first, so I added tests, and now all 6 are.

@@ -149,7 +149,7 @@ document.querySelectorAll('[data-ev]').forEach(d => { d.innerHTML = study(d.data
 $('connect').addEventListener('click', async () => {
   if (live) { try { await post('/api/logout', {}); } catch {} location.reload(); return; }
   if (!server) return say('This preview only has the sample lifter. Connecting Hevy works when you run the app on your laptop.');
-  if (!server.configured) return say('Add your Hevy client ID and secret to the .env file, then restart the server.');
+  if (!server.configured) return say('Connecting to Hevy isn\'t set up on this site yet. You can still look around with the sample lifter.');
   location.href = '/login';
 });
 $('save').addEventListener('click', () => { $('dlgl').innerHTML = current.routines.map(x => `<li>${esc(x.r.title)} (audit)</li>`).join(''); $('dlg').showModal(); });

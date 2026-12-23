@@ -10,10 +10,10 @@ For the four added studies:
 
 **To clear it:** click those two links in the app and check the titles match.
 
-## 2. Docker image not built
-Docker is installed but its daemon wasn't running, and I didn't start it. The `Dockerfile` is untested.
+## 2. Docker image (cleared)
+Built and run on Dec 23, 2026. It served every page, passed its health check and finished a login against a fake Hevy. That run also found that `docker stop` took 10 seconds and ended in exit 137. `server.mjs` now handles the stop signal, and a test covers it outside Docker. The image hasn't been rebuilt since that fix.
 
-**To clear it:** start Docker, then `docker build -t gains-audit . && docker run -p 3000:3000 gains-audit` and open `localhost:3000`.
+**To check the fix:** rebuild, run it, then `docker stop` it. It should stop quickly with exit code 0.
 
 ## 3. No growth study for back exercises
 A search turned up muscle activation work and one registered trial (pulldown vs row) that hadn't started enrolling. So back pairs say "we're going by anatomy".
