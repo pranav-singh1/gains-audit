@@ -15,18 +15,20 @@ const fake = http.createServer(async (q, r) => {
   if (n > (all[0] === 'exercise_templates' ? 100 : 10)) return send(400, { error: 'pageSize' });
   send(200, { page: p, page_count: Math.ceil(items.length / n), [all[0]]: items.slice((p - 1) * n, p * n) });
 });
-await new Promise(z => fake.listen(4801, z));
-Object.assign(process.env, { HEVY_CLIENT_ID: 'id', HEVY_CLIENT_SECRET: 'shh', HEVY_WEB: 'http://localhost:4801', HEVY_API: 'http://localhost:4801', PORT: '4800', HEVY_REDIRECT_URI: 'http://localhost:4800/auth/callback' });
+// Every port is picked by the system, so test runs can overlap. ORIGIN is only the public address the server is told it has.
+const ORIGIN = 'http://localhost:3000';
+await new Promise(z => fake.listen(0, '127.0.0.1', z)); const hevy = `http://127.0.0.1:${fake.address().port}`;
+Object.assign(process.env, { HEVY_CLIENT_ID: 'id', HEVY_CLIENT_SECRET: 'shh', HEVY_WEB: hevy, HEVY_API: hevy, PORT: '0', HEVY_REDIRECT_URI: ORIGIN + '/auth/callback' });
 const { server } = await import('../server.mjs'); if (!server.listening) await new Promise(z => server.once('listening', z));
 after(() => { server.close(); server.closeAllConnections(); fake.close(); fake.closeAllConnections(); });
-const B = 'http://localhost:4800', get = (p, c, o = {}) => fetch(B + p, { redirect: 'manual', ...o, headers: { ...(c && { cookie: c }), ...o.headers } });
+const B = `http://127.0.0.1:${server.address().port}`, get = (p, c, o = {}) => fetch(B + p, { redirect: 'manual', ...o, headers: { ...(c && { cookie: c }), ...o.headers } });
 const set = r => r.headers.getSetCookie().map(c => c.split(';')[0]);
 async function login() { const a = await get('/login'), st = set(a)[0], u = new URL(a.headers.get('location')); const r = await get(`/auth/callback?code=good&state=${u.searchParams.get('state')}`, st); return { sid: set(r).find(c => c.startsWith('sid=')), a: u, r }; }
-const post = (p, c, body, h = {}) => get(p, c, { method: 'POST', body: JSON.stringify(body), headers: { origin: B, 'content-type': 'application/json', ...h } });
+const post = (p, c, body, h = {}) => get(p, c, { method: 'POST', body: JSON.stringify(body), headers: { origin: ORIGIN, 'content-type': 'application/json', ...h } });
 
 test('login sends the exact redirect and a random state, cookies are HttpOnly', async () => {
   const { sid, a, r } = await login();
-  assert.equal(a.searchParams.get('redirect_uri'), 'http://localhost:4800/auth/callback'); assert.ok(a.searchParams.get('state').length > 30); assert.ok(sid);
+  assert.equal(a.searchParams.get('redirect_uri'), 'http://localhost:3000/auth/callback'); assert.ok(a.searchParams.get('state').length > 30); assert.ok(sid);
   assert.ok(r.headers.getSetCookie().every(c => /HttpOnly; SameSite=Lax/.test(c)));
 });
 test('wrong state is rejected, decline is handled', async () => {
