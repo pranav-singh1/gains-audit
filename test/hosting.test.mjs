@@ -1,0 +1,41 @@
+// Going online safely (plan section 7). Real server, fake Hevy.
+import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import http from 'node:http'; import net from 'node:net'; import { readFileSync } from 'node:fs';
+let n = 0, loads = 0; const posts = [];
+const fake = http.createServer(async (q, r) => { const c = []; for await (const x of q) c.push(x); const u = new URL(q.url, 'http://x'), send = o => { r.writeHead(200); r.end(JSON.stringify(o)); };
+  if (u.pathname === '/api/token') return send(new URLSearchParams(Buffer.concat(c).toString()).get('code') === 'odd' ? {} : { access_token: 'a' + ++n, refresh_token: 'r', expires_in: 3600, username: 'u' + n });
+  if (q.method === 'POST') { posts.push(JSON.parse(Buffer.concat(c).toString())); return send({}); } if (u.pathname === '/v1/workouts') { loads++; await new Promise(z => setTimeout(z, 40)); } send({ page: 1, page_count: 1 }); });
+await new Promise(z => fake.listen(4811, z));
+Object.assign(process.env, { HEVY_CLIENT_ID: 'id', HEVY_CLIENT_SECRET: 'shh', HEVY_WEB: 'http://localhost:4811', HEVY_API: 'http://localhost:4811', PORT: '4810', HEVY_REDIRECT_URI: 'http://localhost:4810/auth/callback', MAX_SESSIONS: '3', TRUST_PROXY: '1' }); delete process.env.HOST;
+const { server } = await import('../server.mjs'); if (!server.listening) await new Promise(z => server.once('listening', z));
+after(() => { server.close(); server.closeAllConnections(); fake.close(); fake.closeAllConnections(); });
+const B = 'http://localhost:4810', get = (p, h = {}, o = {}) => fetch(B + p, { redirect: 'manual', ...o, headers: h }), jar = r => r.headers.getSetCookie().map(c => c.split(';')[0]);
+const login = async (ip, code = 'good', extra = '') => { const h = { 'x-forwarded-for': ip }, a = await get('/login', h), st = jar(a)[0], r = await get(`/auth/callback?code=${code}&state=${st.split('=')[1]}`, { ...h, cookie: st + extra }); return { sid: jar(r).find(c => /^sid=./.test(c)), r }; };
+const raw = s => new Promise((ok, no) => { const c = net.connect(4810, '127.0.0.1', () => c.end(s)); let b = ''; c.on('data', d => b += d).on('end', () => ok(b)).on('error', no); });
+
+test('only listens on this machine unless HOST says otherwise', () => assert.equal(server.address().address, '127.0.0.1'));
+test('healthz answers without a login', async () => { const r = await get('/healthz'); assert.equal(r.status, 200); assert.deepEqual(await r.json(), { ok: true }); });
+test('every kind of response carries the security headers', async () => {
+  for (const p of ['/', '/app.js', '/privacy.html', '/nope', '/api/me', '/api/data', '/login', '/healthz']) { const r = await get(p, { 'x-forwarded-for': 'h' }), csp = r.headers.get('content-security-policy'); assert.match(csp, /script-src 'self';/, p); assert.match(csp, /frame-ancestors 'none'/); assert.doesNotMatch(csp.match(/script-src[^;]*/)[0], /unsafe|\*/); assert.equal(r.headers.get('x-content-type-options'), 'nosniff'); assert.equal(r.headers.get('referrer-policy'), 'no-referrer'); }
+  const csp = (await get('/')).headers.get('content-security-policy'); assert.match(csp, /style-src[^;]*fonts\.googleapis\.com/); assert.match(csp, /font-src https:\/\/fonts\.gstatic\.com/); assert.match(csp, /img-src[^;]*blob:/);
+});
+test('the pages have no inline scripts, so the policy can stay strict', () => { for (const f of ['index', 'privacy']) { const h = readFileSync(`public/${f}.html`, 'utf8'); assert.doesNotMatch(h, /<script(?![^>]*src=)|\son\w+=|javascript:/i); } });
+test('login attempts are limited per address, and others can still sign in', async () => {
+  let last; for (let i = 0; i < 41; i++) last = await get('/login', { 'x-forwarded-for': 'spoofed, 9.9.9.9' }); assert.equal(last.status, 429); assert.match(await last.text(), /Too many login/);
+  assert.equal((await get('/login', { 'x-forwarded-for': 'different, 9.9.9.9' })).status, 429, 'only the address the proxy added counts'); assert.equal((await get('/login', { 'x-forwarded-for': '8.8.8.8' })).status, 302);
+});
+test('sessions are capped and the oldest goes first', async () => {
+  const s = []; for (let i = 0; i < 4; i++) s.push((await login('1.1.1.' + i)).sid); const on = async c => (await (await get('/api/me', { cookie: c })).json()).connected; assert.deepEqual(await Promise.all(s.map(on)), [false, true, true, true]);
+  const again = await login('1.1.1.9', 'good', `; ${s[3]}`); assert.equal(await on(s[3]), false, 'signing in again replaces the old login'); assert.equal(await on(s[1]), true); assert.equal(await on(again.sid), true);
+});
+test('an odd token answer does not create a login', async () => { const { r, sid } = await login('2.2.2.2', 'odd'); assert.equal(r.status, 502); assert.equal(sid, undefined); });
+test('parallel page loads share one trip to Hevy', async () => { const { sid } = await login('3.3.3.3'); loads = 0; const rs = await Promise.all(Array.from({ length: 6 }, () => get('/api/data', { cookie: sid }))); assert.ok(rs.every(r => r.status === 200)); assert.equal(loads, 1); });
+test('only the routine is passed on, with its characters intact', async () => {
+  const { sid } = await login('4.4.4.4'), title = 'Día 💪'.repeat(9000), r = await get('/api/routines', { cookie: sid, origin: B, 'content-type': 'application/json' }, { method: 'POST', body: JSON.stringify({ routines: [{ routine: { title, exercises: [] }, sneaky: 1 }] }) });
+  assert.equal(r.status, 200); assert.deepEqual(posts.at(-1), { routine: { title, exercises: [] } });
+  for (const body of ['null', '[]', '{"routines":[null]}', '{']) assert.equal((await get('/api/routines', { cookie: sid, origin: B, 'content-type': 'application/json' }, { method: 'POST', body })).status, 400, body);
+});
+test('broken addresses and cookies get a clean answer', async () => {
+  assert.equal((await get('/%zz')).status, 404); assert.equal((await get('/%00.html')).status, 404); assert.match(await raw('GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'), /^HTTP\/1\.1 400/);
+  assert.equal((await get('/auth/callback?code=good&state=%C3%A9', { cookie: 'state=ab', 'x-forwarded-for': '5.5.5.5' })).headers.get('location'), '/#login-expired');
+});
+test('the Docker image leaves secrets out and does not run as root', () => { const d = readFileSync('Dockerfile', 'utf8'); assert.match(readFileSync('.dockerignore', 'utf8'), /^\.env$/m); assert.match(d, /^USER node$/m); assert.doesNotMatch(d, /COPY \. /); });
