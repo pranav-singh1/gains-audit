@@ -85,5 +85,34 @@ Never let two items contradict each other. Add tests for that, like "add sets" a
 - `docs/SUBMISSION.md`: draft description, test steps for judges, and a list of the 3 screenshots to take. Don't invent users, results or quotes.
 - `docs/MORNING.md`: what got done, what didn't, what needs Pranav, and the 5 things most worth checking by hand.
 
+## 8. Same gym time mode
+
+A toggle that pairs added sets with cuts from muscles at 19+ sets, so each session stays about the same length. Never cut a muscle below 11 sets. Routine copies must handle cuts too.
+
+## 9. Progress check
+
+Estimate strength trends per lift from weight and reps (12 reps or fewer, at least 4 sessions). If a muscle's lifts are clearly going up, say what they're doing is working and rank its fixes lower. If the data is noisy, say it's unclear. Never call it muscle growth.
+
+## 10. Exercise coverage
+
+Grow the title test from 150 to 400+ common exercises, including home gym, bodyweight, Smith and single arm versions. List every guess you're unsure about in `docs/REVIEW.md`.
+
+## 11. Fake lifters
+
+Generate at least 300 varied logs (beginner, bro split, PPL, full body, home gym, only cardio, all custom exercises, long breaks, missing fields, huge logs). Test that nothing crashes or shows NaN, no two items contradict, adds raise sets, cuts lower them, and originals never change. Fix what breaks.
+
+## 12. Share card
+
+A button that draws a clean image of someone's results in the browser with a Download button. No username unless they turn it on. Nothing gets uploaded.
+
+## 13. Three review passes
+
+Fix what you find each time, and log findings and fixes in `docs/REVIEW.md`.
+- (a) A skeptical exercise scientist checking every claim against its study.
+- (b) A first-time user on a phone.
+- (c) A security reviewer on `server.mjs`.
+
+Sections 8 to 12 each need real tests in new files under `test/`. Don't add features beyond this list.
+
 ## Out of scope tonight
 Form video, leaderboards, accounts, a database, AI chat, building full programs from scratch.
