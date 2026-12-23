@@ -44,11 +44,11 @@ test('fixes admit the number could be higher, only where the unplaced lift could
   assert.ok(said(C('Odd', 'other')).length > 2); assert.deepEqual(said(C('Odd', 'other'), { Odd: LEAVE_OUT }), []); assert.ok(said(C('Odd', 'shoulders')).every(m => /delts/.test(m)));
 });
 test('a lift Hevy sent no details for never goes into a routine', () => {
-  const ws = weekly([1], [['Gone', 2], ['Squat (Barbell)', 3]], { r: 'Legs' }), { t, a, m } = run(ws, LIB, { Gone: 'calves' });
+  const ws = weekly([1], [['Gone', 2], ['Squat (Barbell)', 3]], { r: 'Legs' }), { t, m } = run(ws, LIB, { Gone: 'calves' }), picked = [{ kind: 'add', muscle: 'calves', add: 4 }];
   assert.notEqual(pickExercise('calves', m, t).id, 'Gone');
-  const p = plan({ picked: a.fix.filter(f => f.kind === 'add'), routines: [R('Legs', [['Gone', 2], ['Squat (Barbell)', 3]])], templates: t, workouts: ws, measured: m });
-  assert.ok(p.routines.flatMap(x => x.changes).every(c => c.template.id !== 'Gone'));
-  const hand = plan({ picked: a.fix.filter(f => f.kind === 'add'), routines: [], templates: t, workouts: ws, measured: m });
+  const p = plan({ picked, routines: [R('Legs', [['Gone', 2], ['Squat (Barbell)', 3]])], templates: t, workouts: ws, measured: m });
+  assert.ok(p.routines.length); assert.ok(p.routines.flatMap(x => x.changes).every(c => c.template.id !== 'Gone'));
+  const hand = plan({ picked, routines: [], templates: t, workouts: ws, measured: m });
   assert.ok(hand.days.length); assert.ok(!JSON.stringify(hand.days.map(x => [x.r, [...x.sets.keys()]])).includes('Gone'));
 });
 test('the sample lifter has one lift to place', () => {
