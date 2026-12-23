@@ -113,6 +113,8 @@ summary::-webkit-details-marker{display:none}details p{font-size:14px;padding-bo
 #fixmore{color:var(--soft);font-size:14px;margin-top:12px}
 .trend{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding-block:7px}.trend+.trend{border-top:1px solid var(--line)}.trend b{font-weight:600}.trend span{font-weight:600;text-align:end}.trend .up{color:var(--blue)}.trend .quiet{color:var(--soft);font-weight:500}
 @media(min-width:900px){.two{grid-template-columns:1.15fr 1fr}}
+/* No swaps to show: let the other list use the whole width. */
+#tipbox[hidden]+section{grid-column:1/-1}#tipbox[hidden]+section .lists{grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))}
 </style>
 <div class="wrap two">
   <section id="tipbox"><h2 style="margin-bottom:16px">Optional swaps and tweaks</h2><div class="lists" id="tips"></div></section>
