@@ -316,11 +316,28 @@ function mix(items) {
 }
 const often = f => f >= 1.5 ? `about ${Math.round(f)} times a week` : f >= 0.75 ? 'about once a week' : `about once every ${Math.round(1 / f)} weeks`;
 
+// One routine out of a pile of workouts: the lifts done on the most days, as many as they usually do, in their usual order.
+// Sets, reps and weights come from the last time each lift was done. Near copies are skipped unless they did both in one workout.
+function usual(ds, byId) {
+  const by = new Map(), sorted = [...ds].sort((a, b) => Date.parse(a.w.start_time) - Date.parse(b.w.start_time)), sizes = [];
+  for (const d of sorted) {
+    const items = d.items.filter(e => Object.keys(credit(byId.get(e.id))).length), today = new Set(); sizes.push(new Set(items.map(e => e.id)).size);
+    items.forEach((e, i) => {
+      const x = by.get(e.id) ?? { id: e.id, key: movement(byId.get(e.id)).key, days: new Set(), at: 0 };
+      x.sets = today.has(e.id) ? [...x.sets, ...e.sets] : e.sets; if (!today.has(e.id)) x.at += i / items.length;
+      today.add(e.id); x.days.add(d); x.last = Date.parse(d.w.start_time); by.set(e.id, x);
+    });
+  }
+  const size = sizes.sort((a, b) => a - b)[Math.floor(sizes.length / 2)], out = [], together = (a, b) => [...a.days].some(d => b.days.has(d));
+  for (const x of [...by.values()].sort((a, b) => b.days.size - a.days.size || b.last - a.last)) if (out.length < size && !out.some(o => o.key && o.key === x.key && !together(o, x))) out.push(x);
+  return out.sort((a, b) => a.at / a.days.size - b.at / b.days.size).map(x => ({ exercise_template_id: x.id, title: byId.get(x.id).title, supersets_id: null, rest_seconds: null, notes: '', sets: x.sets }));
+}
+
 // Workouts that didn't come from a saved routine, sorted by what was trained in them, not by their names.
 function handDays(loose, byId, weeks) {
   const by = {};
   for (const w of loose) {
-    const items = (w.exercises ?? []).filter(e => byId.has(e?.exercise_template_id)).map(e => ({ id: e.exercise_template_id, n: (e.sets ?? []).filter(isWork).length })).filter(e => e.n);
+    const items = (w.exercises ?? []).filter(e => byId.has(e?.exercise_template_id)).map(e => ({ id: e.exercise_template_id, sets: (e.sets ?? []).filter(isWork) })).map(e => ({ ...e, n: e.sets.length })).filter(e => e.n);
     const x = mix(items.map(e => [credit(byId.get(e.id)), e.n])), legs = x.share(['legs']);
     if (!(x.push + x.pull + x.legs)) continue; // cardio, abs, or nothing we can read
     const kind = legs >= 0.75 ? 'legs' : legs >= FITS ? 'full' : x.push >= 3 * x.pull ? 'push' : x.pull >= 3 * x.push ? 'pull' : 'upper';
@@ -331,7 +348,7 @@ function handDays(loose, byId, weeks) {
   if (n('upper') && n('upper') >= n('push') + n('pull')) { by.upper.push(...(by.push ?? []), ...(by.pull ?? [])); delete by.push; delete by.pull; }
   return Object.entries(by).map(([kind, ds]) => {
     const k = ds.length, sets = new Map(); for (const d of ds) for (const e of d.items) sets.set(e.id, (sets.get(e.id) ?? 0) + e.n / k);
-    return { r: { id: `hand-${kind}`, title: `${KIND[kind].charAt(0).toUpperCase() + KIND[kind].slice(1)} days`, exercises: [] }, hand: true, kind, count: k, last: Math.max(...ds.map(d => Date.parse(d.w.start_time))),
+    return { r: { id: `hand-${kind}`, title: `${KIND[kind].charAt(0).toUpperCase() + KIND[kind].slice(1)} day`, exercises: usual(ds, byId) }, hand: true, kind, count: k, last: Math.max(...ds.map(d => Date.parse(d.w.start_time))),
       freq: k / weeks, sets, pairs: ds.map(d => new Set(d.items.map(e => e.id))), ...mix([...sets].map(([id, v]) => [credit(byId.get(id)), v])), changes: [] };
   });
 }

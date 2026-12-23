@@ -1,6 +1,6 @@
 // Saving copies when Hevy's free plan only holds 4 routines.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { slots, chooseCopies, handSteps } from '../public/saving.js';
+import { slots, wanted, chooseCopies, handSteps } from '../public/saving.js';
 const x = (id, sets, type = 'add') => ({ r: { id, title: id }, changes: [{ type, sets, template: { title: 'Lat Pulldown (Cable)' }, from: { title: 'Pull Up' }, existing: false }] });
 const ids = a => a.map(y => y.r.id);
 
@@ -22,4 +22,9 @@ test('the biggest changes get the free spots, and a pick beats that', () => {
 });
 test('steps by hand cover adds, swaps and cuts', () => {
   assert.equal(handSteps([x('Push', 1), x('Pull', 3, 'swap'), x('Legs', 2, 'cut')]), 'Push\n- Add Lat Pulldown (Cable), 1 set of 10 to 15 reps\n\nPull\n- Swap Pull Up for Lat Pulldown (Cable), same sets\n\nLegs\n- Take 2 sets off Lat Pulldown (Cable)');
+});
+test('a new routine from hand logged days is only saved when ticked, and still has to fit', () => {
+  const hand = { ...x('hand-legs', 6), hand: true }, rs = [x('a', 2), hand];
+  assert.equal(wanted(hand), false); assert.equal(wanted(rs[0]), true); assert.deepEqual(ids(chooseCopies(rs, 4)), ['a']);
+  const on = new Map([['hand-legs', true]]); assert.deepEqual(ids(chooseCopies(rs, 4, on)), ['a', 'hand-legs']); assert.deepEqual(ids(chooseCopies(rs, 1, on)), ['hand-legs']); assert.deepEqual(ids(chooseCopies(rs, 0, on)), []);
 });

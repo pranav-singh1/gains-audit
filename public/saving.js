@@ -9,11 +9,14 @@ export function slots({ have, need, pro = null }) {
   return { have, need, pro: isPro, room: isPro ? Infinity : room, tight: have + need > FREE_ROUTINES, short: !isPro && need > room };
 }
 
-// Which copies to save. `picks` holds what the person ticked or unticked. Without a choice, the biggest changes go first.
+// Copies start ticked. New routines built from hand logged days start unticked, since they use a slot nobody asked to fill.
+export const wanted = (x, picks = new Map()) => picks.get(x.r.id) ?? !x.hand;
+
+// Which ones to save. `picks` holds what the person ticked or unticked. Without a choice, the biggest changes go first.
 export function chooseCopies(routines, room, picks = new Map()) {
   const size = x => x.changes.reduce((s, c) => s + (c.type === 'cut' ? 0 : c.sets), 0);
   const order = [...routines].sort((a, b) => (picks.get(b.r.id) === true) - (picks.get(a.r.id) === true) || size(b) - size(a));
-  const keep = new Set(order.filter(x => picks.get(x.r.id) !== false).slice(0, room).map(x => x.r.id));
+  const keep = new Set(order.filter(x => wanted(x, picks)).slice(0, room).map(x => x.r.id));
   return routines.filter(x => keep.has(x.r.id));
 }
 

@@ -4,7 +4,7 @@ import { protein as proteinFor, guide, FOOD } from './nutrition.js';
 import { cardData, drawCard } from './share.js';
 import { icon } from './icons.js';
 import { sessions, routineLog, behind, setText, calendar } from './log.js';
-import { FREE_ROUTINES, slots, chooseCopies, handSteps } from './saving.js';
+import { FREE_ROUTINES, slots, wanted, chooseCopies, handSteps } from './saving.js';
 import * as demo from './demo.js';
 
 const $ = id => document.getElementById(id);
@@ -65,6 +65,9 @@ const reasonList = c => `<details><summary>Why this?</summary><ul class="why">${
 const change = x => (c, i) => `<li id="chg-${esc(x.r.id)}-${i}">` + (c.type === 'swap' ? `<span class="plus">Swap</span> ${esc(c.from.title)} for ${esc(c.template.title)}`
   : `<span class="${c.type === 'cut' ? 'minus' : 'plus'}">${c.type === 'cut' ? '-' : '+'}${plural(c.sets, 'set')}</span> ${esc(c.template.title)}${c.type === 'cut' || c.existing ? '' : ' (new)'}`) + reasonList(c) + '</li>';
 
+// The new routine a set of hand logged days would turn into, with the changes already in it.
+const built = x => `<details id="built-${esc(x.r.id)}"><summary>See the new routine</summary><p>The lifts you do most on these days, with the sets and weights from the last time you did each, plus the changes above.</p><ul>${routineCopy(x).routine.exercises.map(e => `<li>${esc(data.templates.find(t => t?.id === e.exercise_template_id)?.title ?? 'Exercise')}, ${plural(e.sets.length, 'set')}</li>`).join('')}</ul></details>`;
+
 // Redrawing a list closes what was open in it, so remember and reopen.
 const spot = d => `${d.closest('[id]')?.id}|${d.closest('.item')?.querySelector('h3')?.textContent}|${d.querySelector('summary').textContent}`;
 function render() {
@@ -112,7 +115,7 @@ function draw() {
   $('relax').innerHTML = a.relax.map(item).join('');
 
   $('plan').innerHTML = p.routines.map(x => `<div><h3>${esc(x.r.title)}</h3><ul>${x.changes.map(change(x)).join('')}</ul><label class="pick" data-copy="${esc(x.r.id)}"><input type="checkbox"><span></span></label></div>`).join('')
-    + p.days.map(x => `<div><h3>${live ? 'Your' : 'Their'} ${esc(x.r.title.toLowerCase())}</h3><p>${plural(x.count, 'workout')} logged without a saved routine, last on ${day(x.last)}. There's nothing to save, so just add this next time.</p><ul>${x.changes.map(change(x)).join('')}</ul></div>`).join('');
+    + p.days.map(x => `<div><h3>${live ? 'Your' : 'Their'} ${esc(x.r.title.toLowerCase())}s</h3><p>${plural(x.count, 'workout')} logged without a saved routine, last on ${day(x.last)}. Add this next time, or save a new routine built from them.</p><ul>${x.changes.map(change(x)).join('')}</ul>${built(x)}<label class="pick" data-copy="${esc(x.r.id)}"><input type="checkbox"><span></span></label></div>`).join('');
   const none = !p.routines.length, nowhere = none && !p.days.length, todo = leftovers(p.unplaced).join(' ');
   const t = p.traded, room = MUSCLES.some(x => x.core && m.muscles[x.id].perWeek >= CUT_FROM);
   $('samenote').textContent = !same ? 'Trades added sets for cuts from muscles at 19 or more sets a week. Nothing gets cut below 11.'
@@ -121,7 +124,7 @@ function draw() {
     : room ? 'We couldn\'t trade any. Cutting would leave a muscle under 11 sets, or the sets are on a different day.' : 'No muscle is at 19 or more sets, so there\'s nothing to trade.';
   $('planline').textContent = nowhere ? (picked.length ? todo : a.fix.some(f => f.kind === 'add') || a.overlap.length ? 'Pick a fix or a swap above to see how it changes your routines.' : 'No changes needed.')
     : 'We spread the sets you picked over the days you already train, whether you ran a saved routine or logged them by hand. We use exercises you already do when we can.' + (todo && ` ${todo}`);
-  drawSave(p, none);
+  drawSave(p);
 }
 
 const date = (t, o = { weekday: 'short', month: 'short', day: 'numeric' }) => new Date(t).toLocaleDateString(undefined, o);
@@ -161,26 +164,28 @@ for (const id of ['cal', 'bars']) $(id).addEventListener('click', e => {
 $('woclose').addEventListener('click', () => $('wo').close());
 
 // Free Hevy accounts hold 4 routines, and copies take up slots. Work out what fits before anyone presses save.
-function drawSave(p, none) {
-  const left = p.routines.filter(x => !done.has(x.r.id)), have = data.routines.length, s = slots({ have, need: left.length, pro });
+function drawSave(p) {
+  const owned = x => x.hand && !done.has(x.r.id) && data.routines.some(r => r?.title === `${x.r.title} (audit)`);
+  const all = [...p.routines, ...p.days.filter(x => !owned(x))], none = !all.length;
+  const left = all.filter(x => !done.has(x.r.id)), want = left.filter(x => wanted(x, picks)), have = data.routines.length, s = slots({ have, need: want.length, pro });
   chosen = chooseCopies(left, s.room, picks);
   const allDone = !none && !left.length, full = chosen.length >= s.room;
   for (const l of $('plan').querySelectorAll('[data-copy]')) {
-    const id = l.dataset.copy, box = l.querySelector('input'), saved = done.has(id);
-    l.hidden = !saved && s.room === 0;
+    const id = l.dataset.copy, box = l.querySelector('input'), saved = done.has(id), day = p.days.find(x => x.r.id === id), had = !!day && owned(day);
+    box.hidden = had; l.hidden = !saved && !had && s.room === 0;
     box.checked = saved || chosen.some(x => x.r.id === id); box.disabled = saved || (full && !box.checked);
-    l.querySelector('span').textContent = saved ? 'Saved to Hevy' : 'Save a copy of this one';
+    l.querySelector('span').textContent = saved ? 'Saved to Hevy' : had ? `You already have "${day.r.title} (audit)" in Hevy` : day ? 'Save as a new routine' : 'Save a copy of this one';
   }
-  $('room').hidden = none || allDone || !s.tight;
+  $('room').hidden = none || allDone || !(s.tight || !s.room || (full && left.length > chosen.length));
   const who = live ? 'You have' : 'This lifter has', old = data.routines.filter(r => / \(audit\)$/.test(r?.title ?? '') && !fresh.has(r.title)).slice(0, 2).map(r => `"${r.title}"`);
-  $('roomh').textContent = s.pro ? 'Hevy Pro has no routine limit' : !s.room ? 'No free routine slots' : s.short ? `Room for ${s.room} of these ${left.length} copies` : 'These just fit';
-  $('roomp').textContent = s.pro ? `${who} ${plural(have, 'routine')}, so all of these copies fit. Not on Pro anymore? Untick this.`
+  $('roomh').textContent = s.pro ? 'Hevy Pro has no routine limit' : !s.room ? 'No free routine slots' : s.short ? `Room for ${s.room} of these ${want.length} routines` : left.length > chosen.length ? `Room for ${plural(s.room, 'more routine')}` : 'These just fit';
+  $('roomp').textContent = s.pro ? `${who} ${plural(have, 'routine')}, so all of these fit. Not on Pro anymore? Untick this.`
     : `${who} ${plural(have, 'routine')}, and Hevy's free plan stops at ${FREE_ROUTINES}. ` + (s.room ? 'We picked the biggest changes first. Swap the picks if you like, and make the rest by hand.' : 'You can still make these changes by hand in the routines you already have. It doesn\'t take a slot.')
       + (old.length ? ` If you're done with ${old.join(' and ')}, deleting ${old.length > 1 ? 'them' : 'it'} in Hevy frees up room.` : '');
   $('pro').checked = s.pro; $('recheck').hidden = !live || s.pro;
-  $('copysteps').hidden = none && !p.days.length; $('copysteps').className = none || !s.room ? 'solid' : '';
-  $('save').hidden = none || allDone || !s.room; $('save').disabled = !live || !chosen.length;
-  $('save').textContent = `Save ${chosen.length === 1 ? '1 copy' : `${chosen.length} copies`} to Hevy`;
+  $('copysteps').hidden = none && !p.days.length; $('copysteps').className = none || !s.room || !want.length ? 'solid' : '';
+  $('save').hidden = none || allDone || !s.room || !want.length; $('save').disabled = !live || !chosen.length;
+  $('save').textContent = `Save ${chosen.some(x => x.hand) ? plural(chosen.length, 'routine') : chosen.length === 1 ? '1 copy' : `${chosen.length} copies`} to Hevy`;
   $('saveinfo').textContent = none || allDone || !s.room ? '' : live ? 'Saves new routines with "(audit)" in the name. Your originals don\'t change.' : 'This is a made-up lifter. Connect Hevy to save changes to your own routines.';
 }
 
@@ -225,8 +230,8 @@ $('connect').addEventListener('click', async () => {
   if (!server.configured) return say('Connecting to Hevy isn\'t set up on this site yet. You can still look around with the sample lifter.');
   location.href = '/login';
 });
-$('plan').addEventListener('change', e => { const l = e.target.closest('[data-copy]'); if (!l) return; picks.set(l.dataset.copy, e.target.checked); drawSave(current, !current.routines.length); });
-$('pro').addEventListener('change', e => { pro = e.target.checked; store.set('pro', pro); picks.clear(); drawSave(current, !current.routines.length); });
+$('plan').addEventListener('change', e => { const l = e.target.closest('[data-copy]'); if (!l) return; picks.set(l.dataset.copy, e.target.checked); drawSave(current); });
+$('pro').addEventListener('change', e => { pro = e.target.checked; store.set('pro', pro); picks.clear(); drawSave(current); });
 $('copysteps').addEventListener('click', async () => {
   const text = handSteps([...current.routines.filter(x => !done.has(x.r.id) || done.size === current.routines.length), ...current.days]);
   try { await navigator.clipboard.writeText(text); $('savenote').textContent = 'Copied. Paste it in your notes, then use it as you log or edit in Hevy.'; }
@@ -238,7 +243,7 @@ $('recheck').addEventListener('click', async () => {
   catch (e) { $('savenote').textContent = e.message; }
   $('recheck').disabled = false;
 });
-$('save').addEventListener('click', () => { $('dlgl').innerHTML = chosen.map(x => `<li>${esc(x.r.title)} (audit)</li>`).join(''); $('dlg').showModal(); });
+$('save').addEventListener('click', () => { $('dlgl').innerHTML = chosen.map(x => `<li>${esc(x.r.title)} (audit)${x.hand ? ', built from days you logged by hand' : ''}</li>`).join(''); $('dlg').showModal(); });
 $('no').addEventListener('click', () => $('dlg').close());
 $('yes').addEventListener('click', async () => {
   $('dlg').close(); $('save').disabled = true; $('save').textContent = 'Saving';
