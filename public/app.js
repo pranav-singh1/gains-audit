@@ -57,9 +57,17 @@ function trendBox({ lifts, muscles }) {
 const change = c => c.type === 'swap' ? `<li><span class="plus">Swap</span> ${esc(c.from.title)} for ${esc(c.template.title)}</li>`
   : `<li><span class="${c.type === 'cut' ? 'minus' : 'plus'}">${c.type === 'cut' ? '-' : '+'}${plural(c.sets, 'set')}</span> ${esc(c.template.title)}${c.type === 'cut' || c.existing ? '' : ' (new)'}</li>`;
 
+// Redrawing a list closes what was open in it, so remember and reopen.
+const spot = d => `${d.closest('[id]')?.id}|${d.closest('.item')?.querySelector('h3')?.textContent}|${d.querySelector('summary').textContent}`;
 function render() {
+  const open = new Set([...document.querySelectorAll('details[open]')].map(spot));
+  draw();
+  for (const d of document.querySelectorAll('details')) if (open.has(spot(d))) d.open = true;
+}
+function draw() {
   const a = audit({ ...data, goal }), m = a.measure;
   last = a; $('share').disabled = m.empty;
+  for (const s of document.querySelectorAll('.chart, main, .how, .change, .sharebar')) s.hidden = m.empty;
   if (m.empty) {
     $('head').textContent = 'No workouts to audit yet'; $('sub').textContent = 'Log a week or two in Hevy, then come back.';
     for (const id of ['bars', 'fix', 'tips', 'relax', 'plan', 'scale', 'effort', 'trends']) $(id).innerHTML = '';
@@ -72,7 +80,7 @@ function render() {
   const n = a.fix.length;
   $('head').textContent = n ? `${plural(n, 'thing')} worth fixing, ${a.relax.length} to stop stressing about` : 'Nothing big to fix. Keep doing what you\'re doing.';
   const day = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  $('sub').textContent = `Based on ${plural(m.workouts, 'workout')} and ${plural(m.sets, 'hard set')} from ${day(m.window.start)} to ${day(m.window.end)}.`
+  $('sub').textContent = `${live ? 'Based' : 'This is a made-up lifter. Connect Hevy to see your own. Based'} on ${plural(m.workouts, 'workout')} and ${plural(m.sets, 'hard set')} from ${day(m.window.start)} to ${day(m.window.end)}.`
     + (m.stale ? ' You haven\'t logged anything recently, so this uses the last 4 weeks you trained.' : m.workouts < 4 ? ' That\'s not much to go on, so take this as a rough first look.' : '');
 
   const top = Math.max(24, ...MUSCLES.filter(x => x.core).map(x => Math.max(m.muscles[x.id].perWeek, p.after[x.id]))), W = Math.ceil(top + 1), pc = v => (v / W * 100).toFixed(2) + '%';
@@ -84,13 +92,13 @@ function render() {
   $('extra').textContent = 'Also counted: ' + MUSCLES.filter(x => !x.core).map(x => `${x.name.toLowerCase()} ${r1(m.muscles[x.id].perWeek)}`).join(', ') + '.' + (m.unknown.length ? ` Skipped because Hevy didn't return details: ${m.unknown.slice(0, 5).join(', ')}.` : '');
 
   $('fix').innerHTML = a.fix.map(fixItem).join('') || '<div class="item"><h3>Nothing here</h3><p>Every muscle is getting enough sets to grow.</p></div>';
-  $('fixmore').hidden = !a.more; $('fixmore').textContent = `Plus ${plural(a.more, 'smaller thing')} we left out so this stays doable.`;
+  $('fixmore').hidden = !a.more; $('fixmore').textContent = `Plus ${a.more} more we left out so this stays doable. Fix these first, then check back.`;
   $('effort').innerHTML = item(a.effort); $('trends').innerHTML = trendBox(a.progress);
   const tips = [...a.overlap, ...a.tips]; $('tips').innerHTML = tips.map(item).join(''); $('tipbox').hidden = !tips.length;
   $('relax').innerHTML = a.relax.map(item).join('');
 
   $('plan').innerHTML = p.routines.map(x => `<div><h3>${esc(x.r.title)}</h3><ul>${x.changes.map(change).join('')}</ul></div>`).join('');
-  const none = !p.routines.length, todo = p.unplaced.map(u => u.kind === 'swap' ? `swap ${u.from} for ${u.to}` : `add ${u.add} sets of ${u.exercise ?? nameOf(u.muscle).toLowerCase()}`).join(', ');
+  const none = !p.routines.length, todo = p.unplaced.map(u => u.kind === 'swap' ? `swap ${u.from} for ${u.to}` : `add ${u.add} sets a week of ${u.exercise ?? nameOf(u.muscle).toLowerCase()}`).join(', ');
   const t = p.traded, room = MUSCLES.some(x => x.core && m.muscles[x.id].perWeek >= CUT_FROM);
   $('samenote').textContent = !same ? 'Trades added sets for cuts from muscles at 19 or more sets a week. Nothing gets cut below 11.'
     : !t.added ? 'No sets to trade yet. Pick a fix to add first.' : t.cut === t.added ? `Traded ${t.added} added sets for ${t.cut} cut sets, so your sessions stay about as long.`

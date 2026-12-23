@@ -236,7 +236,7 @@ export function audit(input) {
   const effort = readEffort(m, core);
   if (effort.zone === 'easy') fix.push({ id: 'effort', kind: 'effort', rank: 18, title: 'Push more of your sets closer to failure', why: effort.why, payoff: 'Medium', evidence: 'failure', sure: 'Decent' });
   if (effort.zone === 'grinding') tips.push({ id: 'ease-off', title: `Leave 1 to 2 reps in the tank on ${effort.muscles.length > 3 ? 'most sets' : list(effort.muscles.map(x => low1(nameOf(x))))}`,
-    why: 'Failure may stretch out recovery, which could matter more when you train a muscle this much. No study tested that link directly, so it\'s our reasoning.', evidence: 'recovery', sure: 'Weak' });
+    why: 'Failure may stretch out recovery, which could matter more when you train a muscle this much. We didn\'t find a study that tested that link directly, so it\'s our reasoning.', evidence: 'recovery', sure: 'Weak' });
 
   const cover = coverage(m), { overlap, fine } = findOverlap(m, cover, templates);
   const missing = (mus, key, gap) => cover[mus].keys.has(key) && !cover[mus].blind && !cover[mus].regions[gap] && !overlap.some(o => o.muscle === mus);

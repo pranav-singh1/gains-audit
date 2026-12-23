@@ -76,7 +76,7 @@ button:disabled{opacity:.55;cursor:default}.solid{background:var(--ink);color:va
 .item label.pick{display:inline-flex;gap:10px;align-items:center;min-height:44px;font-weight:700;color:var(--blue);cursor:pointer;justify-self:start}
 .pick input{width:22px;height:22px;accent-color:var(--blue);margin:0}
 .tag{font-size:14px;color:var(--soft)}.tag b{color:var(--ink)}
-details summary{cursor:pointer;font-size:14px;font-weight:600;min-height:32px;display:flex;align-items:center;list-style:none;text-decoration:underline;text-underline-offset:3px;justify-self:start;width:max-content;max-width:100%}
+details summary{cursor:pointer;font-size:14px;font-weight:600;min-height:44px;display:flex;align-items:center;list-style:none;text-decoration:underline;text-underline-offset:3px;justify-self:start;width:max-content;max-width:100%}
 summary::-webkit-details-marker{display:none}details p{font-size:14px;padding-bottom:6px}
 .figs{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:420px;padding-bottom:8px}.figs figure{margin:0;background:var(--panel);border-radius:6px;padding:8px}.figs figcaption{font-size:14px;font-weight:600}
 .figs svg{display:block;width:100%}.bone{stroke:var(--ink);stroke-width:7;stroke-linecap:round;fill:none}.mus{stroke:var(--red);stroke-width:6;stroke-linecap:round}.pad{stroke:var(--line);stroke-width:8;stroke-linecap:round}
@@ -87,7 +87,7 @@ summary::-webkit-details-marker{display:none}details p{font-size:14px;padding-bo
 </style>
 <main class="wrap two">
   <section><h2 style="margin-bottom:16px">Worth fixing</h2><div class="lists" id="fix"></div><p id="fixmore" hidden></p>
-    <div id="tipbox"><h3 style="margin-top:28px;margin-bottom:10px">Optional swaps</h3><div class="lists" id="tips"></div></div></section>
+    <div id="tipbox"><h3 style="margin-top:28px;margin-bottom:10px">Optional swaps and tweaks</h3><div class="lists" id="tips"></div></div></section>
   <section><h2 style="margin-bottom:16px">Stop stressing about</h2><div class="lists" id="relax"></div></section>
 </main>
 <section class="how"><div class="wrap two" style="padding-block-start:0">
@@ -130,7 +130,7 @@ footer{border-top:2px solid var(--ink);padding-block:24px 48px;font-size:14px;co
 </style>
 <section class="blind"><div class="wrap"><h2>What your log can't show</h2><div class="grid">
   <div><h3>Rest times</h3><p>Rest more than a minute. The research didn't find a clear size benefit past about 90 seconds, but rest longer if your reps are dropping off.</p><div data-ev="rest"></div></div>
-  <div><h3>Range of motion</h3><p>Use a full range you can control, and don't skip the stretched part. That's a safe default for every lift.</p><div data-ev="partials"></div></div>
+  <div><h3>Range of motion</h3><p>Use a full range you can control, and don't skip the stretched part. That's a sensible default, though this study only covered upper body lifts.</p><div data-ev="partials"></div></div>
   <div><h3>Protein</h3><p>Gains level off around 1.6 g per kg of body weight a day. Going up to 2.2 covers the uncertainty.</p>
     <div class="calc"><label for="bw">Body weight</label><input id="bw" type="number" inputmode="decimal" min="60" max="700" value="170"><select id="unit" aria-label="Unit"><option>lb</option><option>kg</option></select><output id="prot" for="bw unit"></output></div><div data-ev="protein"></div></div>
   <div><h3>Food</h3><fieldset class="seg" id="food" aria-label="What's your weight goal?"></fieldset><p id="foodtext" role="status"></p><span class="tag" id="foodsure"></span><div id="foodev"></div></div>
