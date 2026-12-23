@@ -65,6 +65,7 @@ export function credit(t) {
     else add(DIRECT[s], 0.5);
   }
   if (p === 'quadriceps' && SQUATS.includes(movement(t).key)) { out.glutes = 1; delete out.hamstrings; }
+  if (p === 'glutes' && movement(t).key === 'glutes:hip-thrust') delete out.hamstrings; // same study: they barely grew
   return out;
 }
 
@@ -392,6 +393,17 @@ export function plan({ picked, routines, templates, workouts, measured, sameTime
     for (const x of use) { const sets = Math.min(each, room(x)); short -= sets * x.freq; x.changes.push({ type: 'add', muscle: f.muscle, template: ex, sets, existing: there(x), side: legs ? 'leg' : 'upper body', share: x.share(side) }); shift(ex, sets, x.freq); }
     if (Math.round(short) >= 2) miss('full', Math.round(short));
   }
+  // Lifts added for one muscle can help another one too. Take sets back where that help already covers what a fix asked for.
+  const asked = Object.fromEntries(picked.filter(f => f.kind !== 'swap').map(f => [f.muscle, measured.muscles[f.muscle].perWeek + f.add])), EPS = 1e-9;
+  for (const x of rs) for (const c of x.changes.filter(c => c.type === 'add')) {
+    const spare = n => Object.entries(credit(c.template)).every(([m, w]) => !(m in asked) || after[m] - n * w * x.freq >= asked[m] - EPS);
+    while (c.sets > 2 && spare(1)) { c.sets--; shift(c.template, -1, x.freq); }
+    if (c.sets === 2 && spare(2)) { shift(c.template, -2, x.freq); x.changes.splice(x.changes.indexOf(c), 1); }
+  }
+  const adds = rs.flatMap(x => x.changes.filter(c => c.type === 'add').map(c => ({ ...c, freq: x.freq })));
+  for (const f of picked) if (f.kind === 'add' && !adds.some(c => c.muscle === f.muscle) && !unplaced.some(u => u.muscle === f.muscle)) unplaced.push({ kind: 'add', why: 'covered', muscle: f.muscle, add: f.add, exercise: null });
+  // How much of a muscle's change comes from lifts that were added for something else.
+  const spill = m => adds.filter(c => c.muscle !== m && credit(c.template)[m]).map(c => ({ title: c.template.title, sets: c.sets * c.freq * credit(c.template)[m] }));
   if (sameTime) {
     const focus = GOALS[goal]?.focus ?? [], rich = new Set(CORE.filter(m => after[m] >= CUT_FROM && !focus.includes(m)));
     for (const x of rs) {
@@ -410,24 +422,24 @@ export function plan({ picked, routines, templates, workouts, measured, sameTime
       for (const [t, sets] of cuts) x.changes.push({ type: 'cut', muscle: Object.entries(credit(t)).find(([m, w]) => w === 1 && rich.has(m))[0], template: t, sets });
     }
   }
-  for (const x of rs) for (const c of x.changes) c.why = reasons(c, x, measured, after);
+  for (const x of rs) for (const c of x.changes) c.why = reasons(c, x, measured, after, spill(c.muscle));
   const out = rs.filter(x => x.changes.length);
   return { routines: out.filter(x => !x.hand), days: out.filter(x => x.hand), after, unplaced, traded };
 }
 
 // Why this lift, this day and this many sets. `from` says where each part comes from: their log, a study, or our own judgment.
-function reasons(c, x, measured, after) {
+function reasons(c, x, measured, after, spill) {
   const M = measured.muscles[c.muscle], name = low1(nameOf(c.muscle)), now = n1(M.perWeek), then = n1(after[c.muscle]), here = x.hand ? `your ${KIND[x.kind]} days` : 'this routine';
   if (c.type === 'swap') return [{ from: 'call', text: `It's the optional swap you picked above. We put it where you do both lifts together.` }];
   if (c.type === 'cut') return [{ from: 'log', text: `Your ${name} ${gets(name)} ${now} sets a week.` }, { from: 'study', evidence: 'volume', text: 'Sets past about 19 a week still help, just less each.' }, { from: 'call', text: `Trimming here makes room for what we added. We never leave a muscle under ${CUT_FLOOR}.` }];
-  const did = M.exercises[c.template.id], out = [];
+  const did = M.exercises[c.template.id], extra = spill.reduce((s, v) => s + v.sets, 0), out = [];
   out.push(c.existing ? { from: 'log', text: `You already do ${c.template.title} ${x.hand ? `on ${here}` : 'in this routine'}.` } : did ? { from: 'log', text: `You already do ${c.template.title}, just not ${x.hand ? `on ${here}` : 'in this routine'}.` }
     : { from: 'call', text: `${c.template.title} is a common pick for ${name}. Any lift that mainly trains ${it(name)} works, so use one you like.` });
   const skip = ['abs', 'lower_back'].filter(m => x.direct[m]).map(m => low1(nameOf(m))), all = c.share > 0.995 ? 'all' : pct(c.share); // these don't make a day upper or lower
   if (c.share >= FITS) out.push({ from: 'log', text: `${skip.length ? `Not counting ${list(skip)}, ${all}` : all === 'all' ? 'All' : all} of the sets ${x.hand ? 'on' : 'in'} ${here} are ${c.side} work, so it fits here.` });
-  out.push({ from: 'log', text: `Your ${name} ${gets(name)} ${now} sets a week now, and would get about ${then} with this plan.` });
+  out.push({ from: 'log', text: `Your ${name} ${gets(name)} ${now} sets a week now, and would get about ${then} with this plan.${extra >= 0.5 ? ` About ${n1(extra)} of that is help from ${list([...new Set(spill.map(s => s.title))])}, which we added for something else.` : ''}` });
   out.push({ from: 'study', evidence: 'volume', text: `Growth starts to show up around ${LINES.min}, and sets up to about 10 a week do the most each.` });
-  out.push({ from: 'call', text: `${c.sets} sets here is our split. You do ${x.hand ? 'these days' : 'this'} ${often(x.freq)}, and we stop at ${LIFT_CAP} added sets per lift and ${ADD_CAP} per workout.` });
+  out.push({ from: 'call', text: `${c.sets} sets here is our split. You do ${x.hand ? 'these days' : 'this'} ${often(x.freq)}, so that adds about ${n1(c.sets * x.freq)} a week. We use whole sets, at least 2 at a time, so it can land a bit over or under what the fix asked for. We stop at ${LIFT_CAP} added sets per lift and ${ADD_CAP} per workout.` });
   return out;
 }
 
@@ -439,6 +451,7 @@ export function leftovers(unplaced) {
     const us = why('nofit').filter(u => side.includes(u.muscle));
     if (us.length) out.push(`None of the days you've been training have much ${day} work, so we didn't squeeze this in: ${sets(us)}. ${side === LEGS ? 'A leg' : 'An upper body'} day would be a better spot.`);
   }
+  if (why('covered').length) out.push(`Your ${list(why('covered').map(u => low1(nameOf(u.muscle))))} already ${why('covered').length > 1 || /s$/.test(nameOf(why('covered')[0].muscle)) ? 'get' : 'gets'} enough help from the lifts we added for other muscles, so there's nothing extra to do.`);
   if (why('full').length) out.push(`Not everything fit, so save this for later: ${sets(why('full'))}. To keep workouts doable, we add at most ${LIFT_CAP} sets per lift and ${ADD_CAP} per workout. Those limits are our call, not from a study.`);
   if (why('none').length) out.push(`We couldn't find a training day to put this on, so add it yourself: ${sets(why('none'))}.`);
   const sw = unplaced.filter(u => u.kind === 'swap');
