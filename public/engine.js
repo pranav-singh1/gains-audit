@@ -47,31 +47,6 @@ const SIDE = /\blat(eral)? raise|side (lateral|raise)|upright row/i;
 const DELTS = ['side_delts', 'rear_delts']; // what an unclear shoulder lift might really train, since we count it as front
 const PULLS = ['lats', 'upper_back', 'traps'];
 
-// Which muscles one set counts toward: 1 = direct, 0.5 = indirect.
-// Hevy has a single "shoulders" group, so delts are split using the exercise name.
-// A muscle the person picked themselves (see withPicks) wins over Hevy's tag.
-export function credit(t) {
-  const out = {};
-  if (t.pick === LEAVE_OUT) return out;
-  const add = (m, w) => { if (m) out[m] = Math.max(out[m] ?? 0, w); };
-  const p = t.primary_muscle_group, title = t.title ?? '', main = t.pick ?? DIRECT[p];
-  if (t.pick) add(t.pick, 1);
-  else if (p === 'shoulders') {
-    if (REAR.test(plain(title))) add('rear_delts', 1);
-    else if (SIDE.test(title)) add('side_delts', 1);
-    else { add('front_delts', 1); if (/press/i.test(title)) add('side_delts', 0.5); }
-  } else {
-    add(DIRECT[p], 1);
-    if (REAR.test(plain(title))) add('rear_delts', 1); // some libraries file these under upper back
-  }
-  for (const s of t.secondary_muscle_groups ?? []) {
-    if (s === 'shoulders') { if (p !== 'shoulders') add(PULLS.includes(main) ? 'rear_delts' : 'front_delts', 0.5); }
-    else add(DIRECT[s], 0.5);
-  }
-  if (main === 'quads' && SQUATS.includes(movement(t).key)) { out.glutes = 1; delete out.hamstrings; }
-  return out;
-}
-
 // Lifts we can't place from what Hevy tells us, and why. Null means we can.
 // "missing": Hevy sent no details. "muscle": it's tagged full body, other or nothing. "shoulder": the name doesn't say front, side or rear.
 // Cardio and neck come back null on purpose: we know what they are, we just don't count them.
@@ -93,6 +68,31 @@ export function withPicks({ workouts, templates, picks }) {
     if (!id || known.has(id) || !ok(id)) continue;
     known.add(id); out.push({ id, title: ex.title ?? 'Unknown exercise', primary_muscle_group: null, secondary_muscle_groups: [], is_custom: true, missing: true, pick: picks[id] });
   }
+  return out;
+}
+
+// Which muscles one set counts toward: 1 = direct, 0.5 = indirect.
+// Hevy has a single "shoulders" group, so delts are split using the exercise name.
+// A muscle the person picked themselves (see withPicks) wins over Hevy's tag.
+export function credit(t) {
+  const out = {};
+  if (t.pick === LEAVE_OUT) return out;
+  const add = (m, w) => { if (m) out[m] = Math.max(out[m] ?? 0, w); };
+  const p = t.primary_muscle_group, title = t.title ?? '', main = t.pick ?? DIRECT[p];
+  if (t.pick) add(t.pick, 1);
+  else if (p === 'shoulders') {
+    if (REAR.test(plain(title))) add('rear_delts', 1);
+    else if (SIDE.test(title)) add('side_delts', 1);
+    else { add('front_delts', 1); if (/press/i.test(title)) add('side_delts', 0.5); }
+  } else {
+    add(DIRECT[p], 1);
+    if (REAR.test(plain(title))) add('rear_delts', 1); // some libraries file these under upper back
+  }
+  for (const s of t.secondary_muscle_groups ?? []) {
+    if (s === 'shoulders') { if (p !== 'shoulders') add(PULLS.includes(main) ? 'rear_delts' : 'front_delts', 0.5); }
+    else add(DIRECT[s], 0.5);
+  }
+  if (p === 'quadriceps' && SQUATS.includes(movement(t).key)) { out.glutes = 1; delete out.hamstrings; }
   return out;
 }
 
