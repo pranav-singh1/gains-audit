@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Gains audit</title>
+<link rel="icon" href="data:,">
 <meta name="claude:search" content="Gains audit for lifters. Counts weekly sets per muscle from a workout log, shows what is worth fixing and what to stop stressing about, with the study behind each point, then previews changes to your routines. Yellow header, bar chart of sets by muscle, and a sample lifter to click around. A training volume checker and science-based lifting tool.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -80,35 +81,50 @@ summary::-webkit-details-marker{display:none}details p{font-size:14px;padding-bo
 .figs{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:420px;padding-bottom:8px}.figs figure{margin:0;background:var(--panel);border-radius:6px;padding:8px}.figs figcaption{font-size:14px;font-weight:600}
 .figs svg{display:block;width:100%}.bone{stroke:var(--ink);stroke-width:7;stroke-linecap:round;fill:none}.mus{stroke:var(--red);stroke-width:6;stroke-linecap:round}.pad{stroke:var(--line);stroke-width:8;stroke-linecap:round}
 .mv{transform-box:view-box;animation:mv 1.5s ease-in-out infinite alternate}@keyframes mv{from{transform:rotate(var(--f))}to{transform:rotate(var(--t))}}
+#fixmore{color:var(--soft);font-size:14px;margin-top:12px}
+.trend{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding-block:7px}.trend+.trend{border-top:1px solid var(--line)}.trend b{font-weight:600}.trend span{font-weight:700;text-align:end}.trend .up{color:var(--blue)}.trend .quiet{color:var(--soft);font-weight:500}
 @media(min-width:900px){.two{grid-template-columns:1.15fr 1fr}}
 </style>
 <main class="wrap two">
-  <section><h2 style="margin-bottom:16px">Worth fixing</h2><div class="lists" id="fix"></div>
+  <section><h2 style="margin-bottom:16px">Worth fixing</h2><div class="lists" id="fix"></div><p id="fixmore" hidden></p>
     <div id="tipbox"><h3 style="margin-top:28px;margin-bottom:10px">Optional swaps</h3><div class="lists" id="tips"></div></div></section>
   <section><h2 style="margin-bottom:16px">Stop stressing about</h2><div class="lists" id="relax"></div></section>
 </main>
+<section class="how"><div class="wrap two" style="padding-block-start:0">
+  <section><h2 style="margin-bottom:16px">How hard you train</h2><div class="lists" id="effort"></div></section>
+  <section><h2 style="margin-bottom:16px">Strength trends</h2><div class="lists" id="trends"></div></section>
+</div></section>
 
 <style>
 .change{background:var(--panel);padding-block:clamp(28px,4vw,56px)}
 .change .grid{display:grid;gap:14px 40px;margin-block:22px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
-.change li{padding-block:6px}.change .plus{color:var(--blue);font-weight:800}
+.change li{padding-block:6px}.change label.pick{display:inline-flex;gap:10px;align-items:center;min-height:44px;font-weight:700;cursor:pointer;margin-top:12px}.change .minus{color:var(--red);font-weight:800}.change .plus{color:var(--blue);font-weight:800}
 .change .grid h3{border-bottom:2px solid var(--ink);padding-bottom:6px;margin-bottom:4px}
 .note{color:var(--soft);font-size:14px;margin-top:10px;max-width:64ch}
 dialog{border:0;border-radius:8px;padding:24px;max-width:min(460px,calc(100vw - 32px));background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0009}
+.sharebar{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center;justify-content:space-between;padding-block:clamp(28px,4vw,44px)}.sharebar p{color:var(--soft);margin-top:6px}
+#card{max-width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 32px)}#card canvas{display:block;width:100%;height:auto;max-height:62dvh;object-fit:contain;margin-block:12px 6px}#card .pick{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700;cursor:pointer}
 dialog ul{margin-block:12px;list-style:disc;padding-inline-start:20px}dialog div{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 </style>
 <section class="change"><div class="wrap">
   <h2>Your updated routines</h2><p id="planline" style="margin-top:8px;max-width:64ch"></p>
+  <label class="pick" id="samebox"><input type="checkbox" id="same">Keep my gym time about the same</label>
+  <p class="note" id="samenote" style="margin-top:0"></p>
   <div class="grid" id="plan"></div>
   <button class="solid" id="save">Save copies to Hevy</button>
   <p class="note" id="savenote" role="status"></p>
 </div></section>
+<section class="wrap sharebar"><div><h2>Share your results</h2><p>Makes an image right here in your browser. Nothing gets uploaded.</p></div><button id="share">Make a share card</button></section>
+<dialog id="card" aria-labelledby="cardh"><h3 id="cardh">Your share card</h3><canvas id="canvas" width="1080" height="1350" role="img" aria-label="Share card"></canvas>
+  <label class="pick" id="namebox" hidden><input type="checkbox" id="showname">Show my Hevy username</label>
+  <div><button class="solid" id="download">Download</button><button id="closecard">Close</button></div></dialog>
 <dialog id="dlg" aria-labelledby="dlgh"><h3 id="dlgh">Save these to Hevy?</h3><ul id="dlgl"></ul><p>These are new routines. Your current ones stay exactly how they are.</p><div><button class="solid" id="yes">Save copies</button><button id="no">Cancel</button></div></dialog>
 
 <style>
-.blind{padding-block:clamp(28px,4vw,56px)}.blind .grid{display:grid;gap:28px 40px;margin-top:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.blind{padding-block:clamp(28px,4vw,56px)}.blind .grid{display:grid;gap:28px 40px;margin-top:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))}
 .blind p{color:var(--soft);margin-block:4px 6px}
 .calc{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.calc input,.calc select{font:inherit;font-size:16px;min-height:44px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);color:var(--ink);padding:6px 10px}.calc input{width:92px}
+.seg{border:0;margin:6px 0 10px;padding:0;display:flex;flex-wrap:wrap;gap:8px}.seg label{position:relative;display:inline-flex}.seg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}.seg span{min-height:44px;padding:8px 14px;border:2px solid var(--ink);border-radius:6px;font-weight:700}.seg input:checked+span{background:var(--ink);color:var(--bg)}.seg input:focus-visible+span{outline:3px solid var(--blue);outline-offset:2px}
 .calc output{font-weight:800;color:var(--ink);flex-basis:100%}
 footer{border-top:2px solid var(--ink);padding-block:24px 48px;font-size:14px;color:var(--soft)}footer p{max-width:80ch;margin-bottom:8px}
 </style>
@@ -117,10 +133,12 @@ footer{border-top:2px solid var(--ink);padding-block:24px 48px;font-size:14px;co
   <div><h3>Range of motion</h3><p>Use a full range you can control, and don't skip the stretched part. That's a safe default for every lift.</p><div data-ev="partials"></div></div>
   <div><h3>Protein</h3><p>Gains level off around 1.6 g per kg of body weight a day. Going up to 2.2 covers the uncertainty.</p>
     <div class="calc"><label for="bw">Body weight</label><input id="bw" type="number" inputmode="decimal" min="60" max="700" value="170"><select id="unit" aria-label="Unit"><option>lb</option><option>kg</option></select><output id="prot" for="bw unit"></output></div><div data-ev="protein"></div></div>
+  <div><h3>Food</h3><fieldset class="seg" id="food" aria-label="What's your weight goal?"></fieldset><p id="foodtext" role="status"></p><span class="tag" id="foodsure"></span><div id="foodev"></div></div>
 </div></div></section>
 <footer><div class="wrap">
   <p>How it works: we average your last 4 weeks and skip warmups. Hevy has one shoulder group, so we sort front, side and rear delts by exercise name. The lines at 4, 11 and 19 sets come from the volume study's preprint, and picking 11 or more for focus muscles is our call.</p>
-  <p>Gains Audit is an independent companion for Hevy. It isn't made or endorsed by Hevy. It's general training info, not medical advice.</p>
+  <p>Gains Audit is an independent companion for Hevy. It isn't made or endorsed by Hevy. It's general training and food info, not medical advice.</p>
+  <p><a href="./privacy.html">Privacy: what we read and how to disconnect</a></p>
 </div></footer>
 <script type="module" src="./app.js"></script>
 </body></html>
