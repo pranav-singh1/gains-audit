@@ -35,7 +35,7 @@ function lifter(kind, seed) {
 }
 const noNaN = (x, at) => { if (typeof x === 'number') assert.ok(Number.isFinite(x), `${at} is ${x}`); else if (typeof x === 'string') assert.doesNotMatch(x, /NaN|undefined|Infinity|\[object|\bnull\b/, at); else if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) if (k !== 'log') noNaN(v, `${at}.${k}`); };
 
-const seen = { fix: 0, swap: 0, cut: 0, add: 0, zones: new Set(), up: 0, relaxOverlap: 0, unplaced: 0, capped: 0, empty: 0 };
+const seen = { fix: 0, swap: 0, cut: 0, add: 0, zones: new Set(), up: 0, relaxOverlap: 0, unplaced: 0, capped: 0, empty: 0, days: 0 };
 function check(L, goal, tag) {
   const frozen = JSON.stringify(L), a = audit({ ...L, now, goal }), kinds = m => a.fix.filter(f => f.muscle === m).map(f => f.kind), ids = [...a.fix, ...a.tips, ...a.relax, ...a.overlap].map(x => x.id);
   noNaN({ fix: a.fix, tips: a.tips, relax: a.relax, overlap: a.overlap, effort: a.effort, progress: a.progress }, tag); for (const [m, v] of Object.entries(a.measure.muscles)) { const { exercises, ...nums } = v; noNaN(nums, `${tag} ${m}`); }
@@ -53,7 +53,9 @@ function check(L, goal, tag) {
   const adds = a.fix.filter(f => f.kind === 'add'), base = { routines: L.routines, templates: L.templates, workouts: L.workouts, measured: a.measure, goal }, before = m => a.measure.muscles[m].perWeek;
   for (const [picked, sameTime] of [[adds, false], [a.overlap, false], [[...adds, ...a.overlap], false], [[...adds, ...a.overlap], true]]) {
     const p = plan({ ...base, picked, sameTime }); noNaN({ after: p.after, un: p.unplaced.map(({ muscle, add }) => ({ muscle, ...(add && { add }) })), traded: p.traded }, `${tag} plan`); seen.unplaced += p.unplaced.length;
-    if (picked === adds && adds.length) for (const f of adds) { const placed = p.routines.some(x => x.changes.some(c => c.muscle === f.muscle)); assert.ok(placed ? p.after[f.muscle] > before(f.muscle) : p.unplaced.some(u => u.muscle === f.muscle), `${tag} add ${f.muscle}`); }
+    if (picked === adds && adds.length) for (const f of adds) { const placed = [...p.routines, ...p.days].some(x => x.changes.some(c => c.muscle === f.muscle)); assert.ok(placed ? p.after[f.muscle] > before(f.muscle) : p.unplaced.some(u => u.muscle === f.muscle), `${tag} add ${f.muscle}`); }
+    for (const x of [...p.routines, ...p.days]) for (const c of x.changes) { assert.ok(c.why.length, `${tag} says why`); noNaN(c.why, `${tag} why`); }
+    seen.days += p.days.length;
     for (const x of p.routines) {
       const kindsHere = x.changes.map(c => c.type), copy = routineCopy(x).routine, old = Object.fromEntries((x.r.exercises ?? []).filter(Boolean).map(e => [e.exercise_template_id, 0])), work = e => (e.sets ?? []).filter(s => s && s.type !== 'warmup').length, count = {};
       for (const e of x.r.exercises.filter(Boolean)) old[e.exercise_template_id] += work(e); for (const e of copy.exercises) count[e.exercise_template_id] = (count[e.exercise_template_id] ?? 0) + work(e);
@@ -75,7 +77,7 @@ function check(L, goal, tag) {
 }
 for (const kind of Object.keys(KINDS)) test(`36 ${kind} logs`, () => { const goals = Object.keys(GOALS); for (let i = 0; i < 36; i++) { const seed = i * 101 + kind.length * 7919 + kind.charCodeAt(0); check(lifter(kind, seed), goals[i % goals.length], `${kind} seed ${seed}`); } });
 test('the logs actually reach every feature', () => {
-  for (const k of ['fix', 'swap', 'cut', 'add', 'up', 'relaxOverlap', 'unplaced', 'capped', 'empty']) assert.ok(seen[k] > 0, `${k}: ${seen[k]}`); assert.deepEqual([...seen.zones].sort(), ['easy', 'good', 'grinding', 'unknown']); assert.ok(CUT_FROM > CUT_FLOOR);
+  for (const k of ['fix', 'swap', 'cut', 'add', 'up', 'relaxOverlap', 'unplaced', 'capped', 'empty', 'days']) assert.ok(seen[k] > 0, `${k}: ${seen[k]}`); assert.deepEqual([...seen.zones].sort(), ['easy', 'good', 'grinding', 'unknown']); assert.ok(CUT_FROM > CUT_FLOOR);
 });
 test('cardio and custom only logs are never judged on movement', () => {
   for (let i = 0; i < 20; i++) for (const k of ['cardio', 'custom']) { const a = audit({ ...lifter(k, i + 1), now }); assert.equal(a.overlap.length, 0); assert.ok(!a.relax.some(x => x.id.startsWith('overlap'))); assert.ok(!a.tips.some(t => /^(gap|swap)/.test(t.id))); assert.equal(a.progress.lifts.length, 0); }

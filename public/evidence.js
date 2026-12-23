@@ -9,6 +9,7 @@ export const EVIDENCE = {
   partials: { cite: 'Wolf et al. 2025, PeerJ', url: pm(39959841), note: '30 trained lifters, 8 weeks, upper body.' },
   legcurl: { cite: 'Maeo et al. 2021, Medicine & Science in Sports & Exercise', url: pm(33009197), note: '20 healthy adults, 12 weeks.' },
   overhead: { cite: 'Maeo et al. 2023, European Journal of Sport Science', url: pm(35819335), note: '21 adults, 12 weeks.' },
+  glutes: { cite: 'Plotkin et al. 2023, Frontiers in Physiology', url: pm(37877099), note: '34 untrained students, 9 weeks. Squats and hip thrusts grew the glutes about the same, and the hamstrings barely grew from either. A second small study (Kubo et al. 2019, 17 men, 10 weeks) also saw squats grow the glutes, more so with full depth, but not the hamstrings.' },
   calf: { cite: 'Kinoshita et al. 2023, Frontiers in Physiology', url: pm(38156065), note: '14 untrained adults, 12 weeks.' },
   rest: { cite: 'Singer et al. 2024, Frontiers in Sports and Active Living', url: pm(39205815), note: '9 studies, only 3 with trained lifters.' },
   protein: { cite: 'Morton et al. 2018, British Journal of Sports Medicine', url: pm(28698222), note: '49 studies, 1,863 people.' },

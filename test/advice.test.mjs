@@ -52,7 +52,10 @@ test('swap + add on the same exercise: sets go to a lift that is staying', () =>
   const T1 = LIB.find(t => t.id === DB), T2 = LIB.find(t => t.id === o.swap.to), out = routineCopy({ r: R('Push', [[DB, 2]]), changes: [{ type: 'add', template: T1, sets: 2 }, { type: 'swap', from: T1, template: T2, sets: 2 }] }).routine.exercises;
   assert.deepEqual(out.map(e => [e.exercise_template_id, e.sets.length]), [[T2.id, 4]]); assert.ok(out[0].sets.every(s => s.weight_kg === null));
 });
-test('swap: no matching saved routine is reported, not hidden', () => { const { p } = swapIn(R('Other', [[BB, 4]])); assert.equal(p.routines.length, 0); assert.equal(p.unplaced[0].kind, 'swap'); assert.equal(p.unplaced[0].from, DB); });
+test('swap: with no matching saved routine it goes on the days they log by hand', () => { const { p, o } = swapIn(R('Other', [[BB, 4]])); assert.equal(p.routines.length, 0); assert.deepEqual(p.days.map(x => x.r.id), ['hand-push']); assert.equal(p.days[0].changes[0].from.id, o.swap.from); assert.equal(p.after.chest, 7); });
+test('swap: nowhere to put it is reported, not hidden', () => {
+  const a = run(PUSH), o = { ...a.overlap[0], exercises: ['x', a.overlap[0].swap.from] }, p = plan({ picked: [o], routines: [], templates: LIB, workouts: PUSH, measured: a.measure }); assert.equal(p.days.length, 0); assert.equal(p.unplaced[0].kind, 'swap'); assert.equal(p.unplaced[0].from, DB);
+});
 
 const rpe = (r, days, n = 4, ex = BB) => run(weekly(days, [[ex, n]], { set: { rpe: r } }));
 test('effort: only easy lands in fix, low volume is never told to ease off', () => {
