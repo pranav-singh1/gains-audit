@@ -60,9 +60,9 @@ function trendBox({ lifts, muscles }) {
 }
 
 const FROM = { log: 'Your log', study: 'Study', call: 'Our call' };
-const why = c => `<details><summary>Why this?</summary><ul class="why">${c.why.map(w => `<li><b class="${w.from}">${FROM[w.from]}</b><span>${esc(w.text)}${w.evidence ? ` <a href="${EVIDENCE[w.evidence].url}" target="_blank" rel="noopener">${esc(EVIDENCE[w.evidence].cite)}</a>` : ''}</span></li>`).join('')}</ul></details>`;
+const reasonList = c => `<details><summary>Why this?</summary><ul class="why">${c.why.map(w => `<li><b class="from-${w.from}">${FROM[w.from]}</b><span>${esc(w.text)}${w.evidence ? ` <a href="${EVIDENCE[w.evidence].url}" target="_blank" rel="noopener">${esc(EVIDENCE[w.evidence].cite)}</a>` : ''}</span></li>`).join('')}</ul></details>`;
 const change = x => (c, i) => `<li id="chg-${esc(x.r.id)}-${i}">` + (c.type === 'swap' ? `<span class="plus">Swap</span> ${esc(c.from.title)} for ${esc(c.template.title)}`
-  : `<span class="${c.type === 'cut' ? 'minus' : 'plus'}">${c.type === 'cut' ? '-' : '+'}${plural(c.sets, 'set')}</span> ${esc(c.template.title)}${c.type === 'cut' || c.existing ? '' : ' (new)'}`) + why(c) + '</li>';
+  : `<span class="${c.type === 'cut' ? 'minus' : 'plus'}">${c.type === 'cut' ? '-' : '+'}${plural(c.sets, 'set')}</span> ${esc(c.template.title)}${c.type === 'cut' || c.existing ? '' : ' (new)'}`) + reasonList(c) + '</li>';
 
 // Redrawing a list closes what was open in it, so remember and reopen.
 const spot = d => `${d.closest('[id]')?.id}|${d.closest('.item')?.querySelector('h3')?.textContent}|${d.querySelector('summary').textContent}`;

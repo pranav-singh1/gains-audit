@@ -423,8 +423,10 @@ function reasons(c, x, measured, after) {
   const did = M.exercises[c.template.id], out = [];
   out.push(c.existing ? { from: 'log', text: `You already do ${c.template.title} ${x.hand ? `on ${here}` : 'in this routine'}.` } : did ? { from: 'log', text: `You already do ${c.template.title}, just not ${x.hand ? `on ${here}` : 'in this routine'}.` }
     : { from: 'call', text: `${c.template.title} is a common pick for ${name}. Any lift that mainly trains ${it(name)} works, so use one you like.` });
-  if (c.share >= FITS) out.push({ from: 'log', text: `${c.share > 0.995 ? 'All' : pct(c.share)} of the sets ${x.hand ? 'on' : 'in'} ${here} are ${c.side} work, so it fits here.` });
-  out.push({ from: 'study', evidence: 'volume', text: `Your ${name} ${gets(name)} ${now} sets a week now, and about ${then} with this plan. Growth starts to show up around ${LINES.min}, and sets up to about 10 do the most each.` });
+  const skip = ['abs', 'lower_back'].filter(m => x.direct[m]).map(m => low1(nameOf(m))), all = c.share > 0.995 ? 'all' : pct(c.share); // these don't make a day upper or lower
+  if (c.share >= FITS) out.push({ from: 'log', text: `${skip.length ? `Not counting ${list(skip)}, ${all}` : all === 'all' ? 'All' : all} of the sets ${x.hand ? 'on' : 'in'} ${here} are ${c.side} work, so it fits here.` });
+  out.push({ from: 'log', text: `Your ${name} ${gets(name)} ${now} sets a week now, and would get about ${then} with this plan.` });
+  out.push({ from: 'study', evidence: 'volume', text: `Growth starts to show up around ${LINES.min}, and sets up to about 10 a week do the most each.` });
   out.push({ from: 'call', text: `${c.sets} sets here is our split. You do ${x.hand ? 'these days' : 'this'} ${often(x.freq)}, and we stop at ${LIFT_CAP} added sets per lift and ${ADD_CAP} per workout.` });
   return out;
 }

@@ -1,5 +1,5 @@
 // Where added sets go. Leg work belongs on days with leg work.
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { spawnSync } from 'node:child_process';
 import { audit, plan, routineCopy, leftovers, credit, ADD_CAP, LIFT_CAP, SESSION_CAP } from '../public/engine.js'; import { T, LIB, R, W, weekly, now } from './helpers.mjs'; import { EVIDENCE } from '../public/evidence.js';
 const UA = [['Bench Press (Barbell)', 4], ['Lat Pulldown (Cable)', 4], ['Rear Delt Reverse Fly (Machine)', 1]], UB = [['Chest Press (Machine)', 4], ['Seated Cable Row - V Grip (Cable)', 4], ['Bicep Curl (Dumbbell)', 3]];
 const LOW = [['Squat (Barbell)', 3], ['Lying Leg Curl (Machine)', 2]], PUSH = [['Bench Press (Barbell)', 4], ['Triceps Pushdown', 3]], PULL = [['Seated Cable Row - V Grip (Cable)', 4], ['Bicep Curl (Dumbbell)', 3]];
@@ -72,7 +72,7 @@ test('leg days logged by hand are found, and the glute fix goes there', () => {
 });
 test('every change says where it comes from: the log, a study or our call', () => {
   const { p } = mixed(), why = p.days.find(x => x.kind === 'legs').changes[0].why;
-  assert.deepEqual([...new Set(why.map(w => w.from))].sort(), ['call', 'log', 'study']); assert.match(why.map(w => w.text).join(' '), /All of the sets on your leg days are leg work.*get 2 sets a week now, and about 6 with this plan.*about 2 times a week/);
+  assert.deepEqual([...new Set(why.map(w => w.from))].sort(), ['call', 'log', 'study']); assert.match(why.map(w => w.text).join(' '), /Not counting abs, all of the sets on your leg days are leg work.*get 2 sets a week now, and would get about 6 with this plan.*about 2 times a week/);
   for (const w of why) if (w.from === 'study') assert.ok(EVIDENCE[w.evidence]);
 });
 test('days are sorted by what was trained, not by their names', () => {
@@ -83,3 +83,4 @@ test('squats count fully for glutes and not for hamstrings, other leg lifts keep
   assert.deepEqual(c('Leg Press (Machine)'), { quads: 1, glutes: .5, hamstrings: .5 });
   assert.deepEqual([credit(T('Hip Abduction (Machine)', 'abductors')), credit(T('Hip Adduction (Machine)', 'adductors')), credit(T('Back Extension', 'lower_back', ['glutes']))], [{ abductors: 1 }, { adductors: 1 }, { lower_back: 1, glutes: .5 }]);
 });
+test('the page script parses', () => { const r = spawnSync(process.execPath, ['--check', 'public/app.js'], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); });
