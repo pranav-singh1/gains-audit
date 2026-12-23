@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Gains audit</title>
+<meta name="claude:search" content="Gains audit for lifters. Counts weekly sets per muscle from a workout log, shows what is worth fixing and what to stop stressing about, with the study behind each point, then previews changes to your routines. Yellow header, bar chart of sets by muscle, and a sample lifter to click around. A training volume checker and science-based lifting tool.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..850&display=swap">
+<style>
+/* Colours come from competition plates: 15 kg yellow, 25 kg red, 20 kg blue. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1d1c1a);--ink:light-dark(#191817,#f4f2ec);--soft:light-dark(#5c5953,#b5b1a6);--line:light-dark(#dcd9d1,#403e39);--yel:light-dark(#ffc915,#e3ad00);--on:#191817;--red:light-dark(#c81e1e,#ff7a6b);--blue:light-dark(#1857c4,#86b4ff);--zone:light-dark(#fff3c4,#3a3420);--panel:light-dark(#f4f2ec,#292824)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}
+h1,h2{font-stretch:118%;font-weight:800;line-height:1.05;letter-spacing:-.015em;text-wrap:balance}
+h1{font-size:clamp(32px,4.6vw,52px)}h2{font-size:clamp(24px,2.8vw,32px)}h3{font-size:18px;line-height:1.3;font-weight:700}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(16px,4vw)}
+a{color:inherit;text-underline-offset:3px}
+button,.btn{font:inherit;font-weight:700;min-height:44px;padding:9px 18px;border:2px solid currentColor;border-radius:6px;background:none;color:inherit;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:disabled{opacity:.55;cursor:default}.solid{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.hero{background:var(--yel);color:var(--on);padding-bottom:clamp(24px,3vw,40px)}
+.hero :focus-visible{outline-color:var(--on)}
+.top{display:flex;gap:12px;align-items:center;justify-content:space-between;padding-block:14px;flex-wrap:wrap}
+.top b{font-stretch:118%;font-weight:800;font-size:18px}.top div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.say{display:grid;gap:22px;padding-top:clamp(10px,2vw,28px)}
+.say p{max-width:60ch}
+.goals{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}.goals legend{font-weight:700;padding:0;margin-bottom:8px}
+.goals label{position:relative;display:inline-flex}.goals input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}
+.goals span{min-height:44px;padding:9px 16px;border:2px solid var(--on);border-radius:6px;font-weight:700}
+.goals input:checked+span{background:var(--on);color:#fff}.goals input:focus-visible+span{outline:3px solid var(--on);outline-offset:3px}
+.msg{background:var(--on);color:#fff;padding:10px 14px;border-radius:6px;max-width:none!important}
+@media(min-width:900px){.say{grid-template-columns:1.25fr 1fr;align-items:end}}
+</style>
+<header class="hero"><div class="wrap">
+  <div class="top"><b>Gains audit</b><div><span id="who">Sample lifter</span><button id="connect">Connect Hevy</button></div></div>
+  <p class="msg" id="msg" role="status" hidden></p>
+  <div class="say"><div><h1 id="head">Checking your last 4 weeks</h1><p id="sub" style="margin-top:14px"></p></div>
+  <fieldset class="goals" id="goals"><legend>What are you training for?</legend></fieldset></div>
+</div></header>
+
+<style>
+.chart{padding-block:clamp(24px,3.4vw,44px)}
+.chart>.wrap>p{color:var(--soft);margin-top:8px;max-width:68ch}
+.row,.scale{display:grid;grid-template-columns:104px minmax(0,1fr) 72px;gap:12px;align-items:center}
+.scale{margin-top:22px;font-size:13px;color:var(--soft);align-items:end}.scale>div{position:relative;height:38px}
+.scale span{position:absolute;bottom:4px;line-height:1.2;padding-inline-end:6px}
+#bars{position:relative}
+.row{height:36px}.row b{font-weight:600}.row.low b,.row.low .v{color:var(--red)}
+.track{container-type:inline-size;position:relative;height:36px;display:flex;align-items:center;background:linear-gradient(90deg,transparent var(--a),var(--zone) var(--a) var(--b),transparent var(--b));border-inline-start:2px solid var(--ink)}
+.track i{height:18px;flex:none;transition:width .25s;-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(var(--u) - 2px),transparent calc(var(--u) - 2px) var(--u));mask:repeating-linear-gradient(90deg,#000 0 calc(var(--u) - 2px),transparent calc(var(--u) - 2px) var(--u))}
+.d{background:var(--ink)}.i{background:var(--ink);opacity:.38}.p{background:var(--blue)}.row.low .d,.row.low .i{background:var(--red)}
+.v{text-align:end;line-height:1.15;font-weight:700;font-variant-numeric:tabular-nums}.v small{display:block;font-size:13px;line-height:1.1;color:var(--blue);font-weight:700}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:14px;font-size:14px;color:var(--soft)}.key i{display:inline-block;width:14px;height:14px;margin-inline-end:7px;vertical-align:-2px}
+@media(max-width:560px){.row,.scale{grid-template-columns:86px minmax(0,1fr) 46px;gap:8px}.row{font-size:15px}}
+</style>
+<section class="chart"><div class="wrap">
+  <h2>Weekly sets per muscle</h2>
+  <p>Direct sets count as 1. Sets where a muscle only helps, like biceps on rows, count as half. Treat these as good estimates, not exact numbers.</p>
+  <div class="scale" aria-hidden="true"><span style="position:static"></span><div id="scale"></div><span style="position:static"></span></div>
+  <div id="bars"></div>
+  <p class="key"><span><i class="d"></i>Direct</span><span><i class="i"></i>Helping</span><span><i class="p"></i>Added by the fixes you pick</span></p>
+  <p id="extra" style="font-size:14px"></p>
+</div></section>
+
+<style>
+.two{display:grid;gap:clamp(32px,4vw,64px);padding-block:clamp(28px,4vw,56px)}
+.lists{border-top:2px solid var(--ink)}
+.item{padding-block:18px;border-bottom:1px solid var(--line);display:grid;gap:4px}
+.item p{color:var(--soft);max-width:62ch}
+.item label.pick{display:inline-flex;gap:10px;align-items:center;min-height:44px;font-weight:700;color:var(--blue);cursor:pointer;justify-self:start}
+.pick input{width:22px;height:22px;accent-color:var(--blue);margin:0}
+.tag{font-size:14px;color:var(--soft)}.tag b{color:var(--ink)}
+details summary{cursor:pointer;font-size:14px;font-weight:600;min-height:32px;display:flex;align-items:center;list-style:none;text-decoration:underline;text-underline-offset:3px;justify-self:start;width:max-content;max-width:100%}
+summary::-webkit-details-marker{display:none}details p{font-size:14px;padding-bottom:6px}
+.figs{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:420px;padding-bottom:8px}.figs figure{margin:0;background:var(--panel);border-radius:6px;padding:8px}.figs figcaption{font-size:14px;font-weight:600}
+.figs svg{display:block;width:100%}.bone{stroke:var(--ink);stroke-width:7;stroke-linecap:round;fill:none}.mus{stroke:var(--red);stroke-width:6;stroke-linecap:round}.pad{stroke:var(--line);stroke-width:8;stroke-linecap:round}
+.mv{transform-box:view-box;animation:mv 1.5s ease-in-out infinite alternate}@keyframes mv{from{transform:rotate(var(--f))}to{transform:rotate(var(--t))}}
+@media(min-width:900px){.two{grid-template-columns:1.15fr 1fr}}
+</style>
+<main class="wrap two">
+  <section><h2 style="margin-bottom:16px">Worth fixing</h2><div class="lists" id="fix"></div>
+    <div id="tipbox"><h3 style="margin-top:28px;margin-bottom:10px">Optional swaps</h3><div class="lists" id="tips"></div></div></section>
+  <section><h2 style="margin-bottom:16px">Stop stressing about</h2><div class="lists" id="relax"></div></section>
+</main>
+
+<style>
+.change{background:var(--panel);padding-block:clamp(28px,4vw,56px)}
+.change .grid{display:grid;gap:14px 40px;margin-block:22px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.change li{padding-block:6px}.change .plus{color:var(--blue);font-weight:800}
+.change .grid h3{border-bottom:2px solid var(--ink);padding-bottom:6px;margin-bottom:4px}
+.note{color:var(--soft);font-size:14px;margin-top:10px;max-width:64ch}
+dialog{border:0;border-radius:8px;padding:24px;max-width:min(460px,calc(100vw - 32px));background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0009}
+dialog ul{margin-block:12px;list-style:disc;padding-inline-start:20px}dialog div{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+</style>
+<section class="change"><div class="wrap">
+  <h2>Your updated routines</h2><p id="planline" style="margin-top:8px;max-width:64ch"></p>
+  <div class="grid" id="plan"></div>
+  <button class="solid" id="save">Save copies to Hevy</button>
+  <p class="note" id="savenote" role="status"></p>
+</div></section>
+<dialog id="dlg" aria-labelledby="dlgh"><h3 id="dlgh">Save these to Hevy?</h3><ul id="dlgl"></ul><p>These are new routines. Your current ones stay exactly how they are.</p><div><button class="solid" id="yes">Save copies</button><button id="no">Cancel</button></div></dialog>
+
+<style>
+.blind{padding-block:clamp(28px,4vw,56px)}.blind .grid{display:grid;gap:28px 40px;margin-top:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.blind p{color:var(--soft);margin-block:4px 6px}
+.calc{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.calc input,.calc select{font:inherit;font-size:16px;min-height:44px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);color:var(--ink);padding:6px 10px}.calc input{width:92px}
+.calc output{font-weight:800;color:var(--ink);flex-basis:100%}
+footer{border-top:2px solid var(--ink);padding-block:24px 48px;font-size:14px;color:var(--soft)}footer p{max-width:80ch;margin-bottom:8px}
+</style>
+<section class="blind"><div class="wrap"><h2>What your log can't show</h2><div class="grid">
+  <div><h3>Rest times</h3><p>Rest more than a minute. The research didn't find a clear size benefit past about 90 seconds, but rest longer if your reps are dropping off.</p><div data-ev="rest"></div></div>
+  <div><h3>Range of motion</h3><p>Use a full range you can control, and don't skip the stretched part. That's a safe default for every lift.</p><div data-ev="partials"></div></div>
+  <div><h3>Protein</h3><p>Gains level off around 1.6 g per kg of body weight a day. Going up to 2.2 covers the uncertainty.</p>
+    <div class="calc"><label for="bw">Body weight</label><input id="bw" type="number" inputmode="decimal" min="60" max="700" value="170"><select id="unit" aria-label="Unit"><option>lb</option><option>kg</option></select><output id="prot" for="bw unit"></output></div><div data-ev="protein"></div></div>
+</div></div></section>
+<footer><div class="wrap">
+  <p>How it works: we average your last 4 weeks and skip warmups. Hevy has one shoulder group, so we sort front, side and rear delts by exercise name. The lines at 4, 11 and 19 sets come from the volume study's preprint, and picking 11 or more for focus muscles is our call.</p>
+  <p>Gains Audit is an independent companion for Hevy. It isn't made or endorsed by Hevy. It's general training info, not medical advice.</p>
+</div></footer>
+<script type="module" src="./app.js"></script>
+</body></html>
