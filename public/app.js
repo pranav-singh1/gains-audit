@@ -1,4 +1,4 @@
-import { MUSCLES, GOALS, LINES, CUT_FROM, audit, plan, leftovers, routineCopy, tierOf, nameOf, r1, breakNote } from './engine.js';
+import { MUSCLES, GOALS, LINES, CUT_FROM, LEAVE_OUT, withPicks, audit, plan, leftovers, routineCopy, tierOf, nameOf, r1, breakNote } from './engine.js';
 import { EVIDENCE } from './evidence.js';
 import { protein as proteinFor, guide, FOOD } from './nutrition.js';
 import { cardData, drawCard } from './share.js';
@@ -15,6 +15,8 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 let data = { workouts: demo.workouts(), templates: demo.templates, routines: demo.routines };
 let live = false, server = null, goal = GOALS[store.get('goal')] ? store.get('goal') : 'balanced', off = new Set(), on = new Set(), same = store.get('same') === true, last = null, current = null;
 let days = [], muscle = null, pro = store.get('pro'), picks = new Map(), done = new Set(), chosen = [];
+const placed = Object.assign({}, store.get('muscles')); // exercise id to the muscle someone picked for it
+let oddFor = null;
 const fresh = new Set(); // copies saved during this visit
 const reset = () => { picks.clear(); done.clear(); $('savenote').textContent = ''; };
 
@@ -73,7 +75,8 @@ function render() {
   for (const d of document.querySelectorAll('details')) if (open.has(spot(d))) d.open = true;
 }
 function draw() {
-  const a = audit({ ...data, goal }), m = a.measure;
+  const seen = { ...data, templates: withPicks({ ...data, picks: placed }) };
+  const a = audit({ ...seen, goal }), m = a.measure;
   last = a; $('share').disabled = m.empty;
   for (const s of document.querySelectorAll('.log, .chart, main, .how, .change, .sharebar')) s.hidden = m.empty;
   for (const s of document.querySelectorAll('.src')) { s.textContent = live ? 'Your Hevy log' : 'Sample lifter, not you'; s.classList.toggle('mine', live); }
@@ -84,7 +87,7 @@ function draw() {
   }
   $('samebox').hidden = false;
   const picked = [...a.fix.filter(f => f.kind === 'add' && !off.has(f.id)), ...a.overlap.filter(o => on.has(o.id))];
-  const p = plan({ picked, ...data, measured: m, sameTime: same, goal });
+  const p = plan({ picked, ...seen, measured: m, sameTime: same, goal });
   current = p;
   const n = a.fix.length;
   $('head').textContent = n ? `${plural(n, 'thing')} worth fixing, ${a.relax.length} to stop stressing about` : 'Nothing big to fix. Keep doing what you\'re doing.';
@@ -93,7 +96,7 @@ function draw() {
     + breakNote(m)
     + (m.stale ? ' You haven\'t logged anything recently, so this uses the last 4 weeks you trained.' : m.workouts < 4 ? ' That\'s not much to go on, so take this as a rough first look.' : '');
 
-  days = sessions({ ...data, measured: m }); drawLog();
+  days = sessions({ ...seen, measured: m }); drawLog(); drawOdd(m.unplaced);
   $('charthint').textContent = `Built from ${live ? 'your' : 'the sample lifter\'s'} ${plural(m.workouts, 'workout')} above. Pick a muscle to see exactly which ones.`;
 
   const top = Math.max(24, ...MUSCLES.filter(x => x.core).map(x => Math.max(m.muscles[x.id].perWeek, p.after[x.id]))), W = Math.ceil(top + 1), pc = v => (v / W * 100).toFixed(2) + '%';
@@ -103,7 +106,7 @@ function draw() {
     const now = muscle === x.id, to = more >= .05 || less >= .05 ? r1(p.after[x.id]) : null;
     return `<div class="mus${low ? ' low' : ''}"><button class="row" id="row-${x.id}" data-m="${x.id}" aria-expanded="${now}" aria-label="${x.name}, ${r1(M.perWeek)} sets a week${low ? ', too few' : ''}${to == null ? '' : `, ${to} with your fixes`}. Show the workouts behind this"><b>${x.name}</b><span class="track" style="--a:${pc(LINES.min)};--b:${pc(LINES.good)}"><i class="d" style="width:${pc(M.direct)}"></i><i class="i" style="width:${pc(M.indirect)}"></i><i class="p" style="width:${pc(more)}"></i></span><span class="v">${r1(M.perWeek)}${to == null ? '' : `<small>to ${to}</small>`}</span></button>${now ? proof(x, m) : ''}</div>`;
   }).join('');
-  $('extra').textContent = 'Also counted: ' + MUSCLES.filter(x => !x.core).map(x => `${x.name.toLowerCase()} ${r1(m.muscles[x.id].perWeek)}`).join(', ') + '.' + (m.muscles.abductors.perWeek ? ' Hip abduction mostly works the side of your glutes, so it\'s listed apart from them. That\'s going by anatomy, not a growth study.' : '') + (m.unknown.length ? ` Skipped because Hevy didn't return details: ${m.unknown.slice(0, 5).join(', ')}.` : '');
+  $('extra').textContent = 'Also counted: ' + MUSCLES.filter(x => !x.core).map(x => `${x.name.toLowerCase()} ${r1(m.muscles[x.id].perWeek)}`).join(', ') + '.' + (m.muscles.abductors.perWeek ? ' Hip abduction mostly works the side of your glutes, so it\'s listed apart from them. That\'s going by anatomy, not a growth study.' : ''); // lifts Hevy sent no details for are listed in drawOdd
 
   $('fix').innerHTML = a.fix.map(fixItem).join('') || '<div class="item"><h3>Nothing here</h3><p>Every muscle is getting enough sets to grow.</p></div>';
   $('fixmore').hidden = !a.more; $('fixmore').textContent = `Plus ${a.more} more we left out so this stays doable. Fix these first, then check back.`;
@@ -140,6 +143,22 @@ function drawLog() {
     + calendar(days).map(w => `<div class="week">${w.map(c => `<div class="day${c.workouts.length ? '' : ' rest'}">${c.workouts.map(tile).join('') || `<span class="wd">${c.date.getDate()}</span>`}</div>`).join('')}</div>`).join('');
 }
 
+// Lifts we couldn't place, each with a muscle picker. Opens by itself while any still need one.
+const ODD = { missing: 'Hevy sent no details for it.', muscle: 'Hevy doesn\'t say which muscle it trains.', shoulder: 'It\'s a shoulder lift, but the name doesn\'t say front, side or rear.' };
+function drawOdd(list) {
+  const todo = list.filter(u => !u.pick).length;
+  $('odd').hidden = !list.length;
+  $('oddsum').textContent = todo ? `We couldn't place ${plural(todo, 'lift')}` : `Muscles picked for ${plural(list.length, 'lift')}`;
+  if (oddFor !== data) { oddFor = data; $('odd').open = todo > 0; }
+  const row = (u, i) => {
+    const first = u.why === 'shoulder' ? ['side_delts', 'rear_delts', 'front_delts'] : [], order = [...first.map(id => MUSCLES.find(x => x.id === id)), ...MUSCLES.filter(x => !first.includes(x.id))];
+    const now = u.pick === LEAVE_OUT ? 'Left out, so its sets don\'t count.' : u.pick ? `Counts for ${nameOf(u.pick).toLowerCase()}, your pick.` : `${ODD[u.why]} ${u.why === 'shoulder' ? 'Counted as front for now.' : u.partly ? 'Only its helping muscles count so far.' : 'Not counted yet.'}`;
+    return `<li><label for="odd-${i}"><b>${esc(u.title)}</b><span>${plural(u.sets, 'set')}. ${now}</span></label><select id="odd-${i}" data-odd="${esc(u.id)}"><option value="">${u.pick ? 'Undo my pick' : 'Pick its main muscle'}</option>${order.map(x => `<option value="${x.id}"${u.pick === x.id ? ' selected' : ''}>${x.name}</option>`).join('')}<option value="${LEAVE_OUT}"${u.pick === LEAVE_OUT ? ' selected' : ''}>Leave it out</option></select></li>`;
+  };
+  const rows = list.map(row);
+  $('oddlist').innerHTML = `<ul>${rows.slice(0, 5).join('')}</ul>${rows.length > 5 ? `<details><summary>${rows.length - 5} more</summary><ul>${rows.slice(5).join('')}</ul></details>` : ''}`;
+}
+
 // Under a muscle: every exercise that fed its number, on which days, and the math.
 function proof(x, m) {
   const b = behind(days, x.id, m.weeks), line = [b.direct ? plural(b.direct, 'direct set') : '', b.helping ? `${plural(b.helping, 'helping set')} at half credit` : ''].filter(Boolean).join(' + ');
@@ -157,6 +176,11 @@ for (const id of ['cal', 'bars']) $(id).addEventListener('click', e => {
   const w = e.target.closest('[data-w]'), row = e.target.closest('[data-m]');
   if (w) return openWorkout(+w.dataset.w);
   if (row) { muscle = muscle === row.dataset.m ? null : row.dataset.m; const id = row.id; render(); $(id).focus(); }
+});
+$('oddlist').addEventListener('change', e => {
+  const { odd } = e.target.dataset, { id, value } = e.target; if (!odd) return;
+  if (value) placed[odd] = value; else delete placed[odd];
+  store.set('muscles', placed); reset(); render(); $(id)?.focus();
 });
 $('woclose').addEventListener('click', () => $('wo').close());
 

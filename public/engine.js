@@ -44,15 +44,19 @@ const DIRECT = { abdominals: 'abs', biceps: 'biceps', triceps: 'triceps', forear
 // Two growth studies had people squat. The glutes grew (as much as from hip thrusts in one) and the hamstrings didn't, so squats go by that instead of Hevy's tags. See `glutes` in evidence.js.
 const SQUATS = ['quads:squat', 'quads:wide-squat'];
 const SIDE = /\blat(eral)? raise|side (lateral|raise)|upright row/i;
+const DELTS = ['side_delts', 'rear_delts']; // what an unclear shoulder lift might really train, since we count it as front
 const PULLS = ['lats', 'upper_back', 'traps'];
 
 // Which muscles one set counts toward: 1 = direct, 0.5 = indirect.
 // Hevy has a single "shoulders" group, so delts are split using the exercise name.
+// A muscle the person picked themselves (see withPicks) wins over Hevy's tag.
 export function credit(t) {
   const out = {};
+  if (t.pick === LEAVE_OUT) return out;
   const add = (m, w) => { if (m) out[m] = Math.max(out[m] ?? 0, w); };
-  const p = t.primary_muscle_group, title = t.title ?? '';
-  if (p === 'shoulders') {
+  const p = t.primary_muscle_group, title = t.title ?? '', main = t.pick ?? DIRECT[p];
+  if (t.pick) add(t.pick, 1);
+  else if (p === 'shoulders') {
     if (REAR.test(plain(title))) add('rear_delts', 1);
     else if (SIDE.test(title)) add('side_delts', 1);
     else { add('front_delts', 1); if (/press/i.test(title)) add('side_delts', 0.5); }
@@ -61,10 +65,34 @@ export function credit(t) {
     if (REAR.test(plain(title))) add('rear_delts', 1); // some libraries file these under upper back
   }
   for (const s of t.secondary_muscle_groups ?? []) {
-    if (s === 'shoulders') { if (p !== 'shoulders') add(PULLS.includes(p) ? 'rear_delts' : 'front_delts', 0.5); }
+    if (s === 'shoulders') { if (p !== 'shoulders') add(PULLS.includes(main) ? 'rear_delts' : 'front_delts', 0.5); }
     else add(DIRECT[s], 0.5);
   }
-  if (p === 'quadriceps' && SQUATS.includes(movement(t).key)) { out.glutes = 1; delete out.hamstrings; }
+  if (main === 'quads' && SQUATS.includes(movement(t).key)) { out.glutes = 1; delete out.hamstrings; }
+  return out;
+}
+
+// Lifts we can't place from what Hevy tells us, and why. Null means we can.
+// "missing": Hevy sent no details. "muscle": it's tagged full body, other or nothing. "shoulder": the name doesn't say front, side or rear.
+// Cardio and neck come back null on purpose: we know what they are, we just don't count them.
+export const LEAVE_OUT = 'skip';
+const FRONT = /press|front|anterior|military|\bohp\b/;
+export function unclear(t) {
+  if (!t || t.missing) return 'missing';
+  const p = t.primary_muscle_group, name = plain(t.title);
+  if (p === 'shoulders') return REAR.test(name) || SIDE.test(t.title ?? '') || FRONT.test(name) || /_delts:/.test(movement({ title: t.title }).key) ? null : 'shoulder';
+  return Object.hasOwn(DIRECT, p ?? '') || p === 'cardio' || p === 'neck' ? null : 'muscle';
+}
+// Puts the muscles someone picked onto their exercise list. Only lifts we couldn't place can be changed.
+// A lift Hevy sent no details for gets a stand-in, so its sets count, but it never goes into a routine (see pickExercise).
+export function withPicks({ workouts, templates, picks }) {
+  const ok = id => Object.hasOwn(picks ?? {}, id) && (picks[id] === LEAVE_OUT || MUSCLES.some(m => m.id === picks[id]));
+  const list = (templates ?? []).filter(Boolean), out = list.map(t => ok(t.id) && unclear(t) ? { ...t, pick: picks[t.id] } : t), known = new Set(list.map(t => t.id));
+  for (const w of workouts ?? []) for (const ex of w?.exercises ?? []) {
+    const id = ex?.exercise_template_id;
+    if (!id || known.has(id) || !ok(id)) continue;
+    known.add(id); out.push({ id, title: ex.title ?? 'Unknown exercise', primary_muscle_group: null, secondary_muscle_groups: [], is_custom: true, missing: true, pick: picks[id] });
+  }
   return out;
 }
 
@@ -77,7 +105,7 @@ export function measure({ workouts, templates, now = Date.now() }) {
   const byId = new Map((templates ?? []).filter(Boolean).map(t => [t.id, t]));
   const all = (workouts ?? []).filter(w => w?.start_time).map(w => ({ ...w, t: Date.parse(w.start_time) })).filter(w => w.t <= now + DAY).sort((a, b) => a.t - b.t);
   const blank = () => Object.fromEntries(MUSCLES.map(m => [m.id, { direct: 0, indirect: 0, total: 0, perWeek: 0, sessions: 0, avgSession: 0, rated: 0, maxed: 0, exercises: {} }]));
-  if (!all.length) return { empty: true, muscles: blank(), workouts: 0, weeks: 0, sets: 0, reps: {}, rpe: {}, unknown: [], window: null, stale: false, daysOff: 0, log: [] };
+  if (!all.length) return { empty: true, muscles: blank(), workouts: 0, weeks: 0, sets: 0, reps: {}, rpe: {}, unknown: [], unplaced: [], window: null, stale: false, daysOff: 0, log: [] };
   // Coming back from a break: audit the last 4 weeks they actually trained.
   const last = all.at(-1).t, stale = now - last > 14 * DAY, end = stale ? last + 1 : now, start = end - 28 * DAY;
   const win = all.filter(w => w.t >= start && w.t <= end + DAY);
@@ -88,7 +116,7 @@ export function measure({ workouts, templates, now = Date.now() }) {
   const gaps = marks.slice(1).map((t, i) => t - marks[i]).filter(g => g > 10 * DAY);
   const daysOff = gaps.length === 1 && win.length >= 3 ? Math.round(gaps[0] / DAY - 7) : 0;
   const weeks = Math.min(4, Math.max(1, (end - from - daysOff * DAY) / (7 * DAY)));
-  const muscles = blank(), unknown = new Set(), log = [];
+  const muscles = blank(), unknown = new Set(), unplaced = new Map(), log = [];
   let sets = 0, repSets = 0, inRange = 0, rpeN = 0, rpeClose = 0, rpeEasy = 0, rpeMax = 0;
   for (const w of win) {
     const ses = {}, did = new Map();
@@ -97,6 +125,11 @@ export function measure({ workouts, templates, now = Date.now() }) {
       const t = byId.get(ex.exercise_template_id);
       const work = (ex.sets ?? []).filter(isWork);
       if (!work.length) continue;
+      const why = unclear(t), id = ex.exercise_template_id;
+      if (why && id) {
+        const u = unplaced.get(id) ?? { id, title: t?.title ?? ex.title ?? 'Unknown exercise', why, custom: t?.is_custom === true, pick: t?.pick ?? null, partly: !!t && Object.keys(credit(t)).length > 0, sets: 0 };
+        u.sets += work.length; unplaced.set(id, u);
+      }
       if (!t) { unknown.add(ex.title ?? 'Unknown exercise'); continue; }
       const c = credit(t), keys = Object.entries(c);
       if (!keys.length) continue; // cardio, full body, other
@@ -123,7 +156,7 @@ export function measure({ workouts, templates, now = Date.now() }) {
     M.direct /= weeks; M.indirect /= weeks; M.sessions /= weeks;
     M.perWeek = M.direct + M.indirect; M.total = M.perWeek;
   }
-  return { empty: false, muscles, workouts: win.length, weeks, daysOff, sets, stale, window: { start: win[0]?.t ?? start, end: win.at(-1)?.t ?? end }, unknown: [...unknown], log,
+  return { empty: false, muscles, workouts: win.length, weeks, daysOff, sets, stale, window: { start: win[0]?.t ?? start, end: win.at(-1)?.t ?? end }, unknown: [...unknown], unplaced: [...unplaced.values()].sort((a, b) => b.sets - a.sets), log,
     reps: { sets: repSets, share: repSets ? inRange / repSets : null }, rpe: { sets: rpeN, logged: sets ? rpeN / sets : 0, close: rpeN ? rpeClose / rpeN : null, easy: rpeN ? rpeEasy / rpeN : null, maxed: rpeN ? rpeMax / rpeN : null } };
 }
 
@@ -149,9 +182,11 @@ const SWAPS = [
     why: 'They do almost the same job, and we don\'t see any straight leg calf work in the workouts we read. The big calf muscle barely grew from seated raises in one small study of beginners.' },
 ];
 
+// Could be training anything, and nobody has said what. Hevy's own full body lifts are at least known by name.
+const mystery = u => (!u.pick || u.pick === LEAVE_OUT) && (u.why === 'missing' || (u.why === 'muscle' && u.custom));
 // What each muscle's direct work covers. "blind" means some of it is custom or unclear, so we can't call anything missing.
 function coverage(m) {
-  const out = Object.fromEntries(MUSCLES.map(x => [x.id, { regions: {}, keys: new Set(), blind: m.unknown.length > 0 }]));
+  const out = Object.fromEntries(MUSCLES.map(x => [x.id, { regions: {}, keys: new Set(), blind: m.unknown.length > 0 || m.unplaced.some(mystery) }]));
   for (const day of m.log) for (const { t, sets } of day) {
     const mv = movement(t);
     for (const [mus, w] of Object.entries(credit(t))) if (w === 1) {
@@ -245,6 +280,11 @@ export function audit(input) {
     else if (x >= LINES.more && !f) fix.push({ id: 'trim-' + id, kind: 'trim', muscle: id, rank: 8, title: `${name} ${gets(name)} ${n1(x)} sets a week`,
       why: `Extra sets still help up here, just less each. Cutting about ${Math.round(x - 14)} would save time or free up room for something you're missing.`, payoff: 'Saves time', evidence: 'volume', sure: 'Decent' });
   }
+  // Sets we couldn't place might belong here, so say the number could be too low.
+  for (const f of fix) if (f.kind === 'add') {
+    const n = m.unplaced.filter(u => !u.pick && (u.why === 'shoulder' ? DELTS.includes(f.muscle) : mystery(u))).length;
+    if (n) f.why += ` We couldn't place ${n === 1 ? 'one of your lifts' : `${n} of your lifts`}, so the real number could be higher.`;
+  }
   for (const f of fix) if (trend.muscles[f.muscle] === 'up') {
     f.rank -= 15; if (f.payoff === 'Big') f.payoff = 'Medium';
     f.why += ' Your lifts for it are going up though, so what you\'re doing is working and this can wait.';
@@ -290,7 +330,7 @@ const KIND = { legs: 'leg', push: 'push', pull: 'pull', upper: 'upper body', ful
 const FITS = 0.25; // A routine is a leg day, a pull day and so on once a quarter of its sets are.
 
 export function pickExercise(muscle, measured, templates, avoid = new Set()) {
-  const pool = templates.filter(t => t && !avoid.has(t.id));
+  const pool = templates.filter(t => t && !t.missing && !avoid.has(t.id));
   // Something they already do, and first of all something Hevy files under this muscle.
   const main = new Set(pool.filter(t => DIRECT[t.primary_muscle_group] === muscle).map(t => t.id));
   const used = Object.values(measured.muscles[muscle].exercises).filter(e => e.weight === 1 && !avoid.has(e.id)).sort((a, b) => main.has(b.id) - main.has(a.id) || b.sets - a.sets)[0];

@@ -66,6 +66,7 @@ button:disabled{opacity:.55;cursor:default}.solid{background:var(--ink);color:va
 .v{text-align:end;line-height:1.15;font-weight:600;font-variant-numeric:tabular-nums}.v small{display:block;font-size:13px;line-height:1.2;color:var(--soft);font-weight:500}
 .proof{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-block:4px 12px;display:grid;gap:12px;font-size:15px}.proof p>span{color:var(--soft)}.proof b{font-weight:600}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}.chips button{font-size:13px;font-weight:400;padding:4px 10px;min-height:36px;gap:6px;border-radius:8px;background:none}
+.odd{background:var(--card);border:1px solid var(--line);border-inline-start:4px solid var(--yel);border-radius:12px;padding:4px 16px;margin-top:16px}.odd p,.odd span{color:var(--soft);font-size:14px}.odd li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center;padding-block:10px;border-top:1px solid var(--line)}.odd b{display:block;font-weight:600;overflow-wrap:anywhere}.odd select{font:inherit;font-size:16px;min-height:44px;max-width:100%;border:1px solid var(--soft);border-radius:10px;background:var(--card);color:var(--ink);padding:6px 10px}@media(max-width:560px){.odd li{grid-template-columns:1fr}.odd select{width:100%}}
 .key{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:14px;font-size:14px;color:var(--soft)}.key i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-inline-end:7px;vertical-align:-2px}
 @media(max-width:560px){.row,.scale{grid-template-columns:86px minmax(0,1fr) 46px;gap:8px}.row{font-size:15px}.chips button{min-height:44px}}
 </style>
@@ -82,6 +83,7 @@ button:disabled{opacity:.55;cursor:default}.solid{background:var(--ink);color:va
   <div class="scale" aria-hidden="true"><span style="position:static"></span><div id="scale"></div><span style="position:static"></span></div>
   <div id="bars"></div>
   <p class="key"><span><i class="d"></i>Direct, counts as 1</span><span><i class="i"></i>Helping, counts as half (like biceps on rows)</span><span><i class="p"></i>Added by the fixes you pick</span></p>
+  <details id="odd" class="odd" hidden><summary id="oddsum"></summary><p>Pick the main muscle each one trains and we'll recount right away. Picks stay in this browser and don't change anything in Hevy.</p><div id="oddlist"></div></details>
   <p class="sub" id="extra" style="font-size:14px"></p>
   <p class="sub" style="font-size:14px">Treat these as good estimates, not exact numbers. Squats count fully for glutes and not for hamstrings, because that's where two small studies saw growth.</p><div data-ev="glutes"></div>
 </div></section>
