@@ -76,6 +76,8 @@ async function hevy(s, route, opt = {}, retry = true) {
   if (!r.ok) throw new Fail(502, `Hevy returned an error (${r.status}${body.error ? `: ${String(body.error).slice(0, 200)}` : ''}).`);
   return body;
 }
+// Hevy doesn't document what it answers when a free account is out of routine slots, so cover a plain "no" and any error that mentions a limit.
+const refused = e => e.code === 403 || /limit|exceed|upgrade|\bpro\b/i.test(e.code === 429 ? '' : e.message) ? 'Hevy wouldn\'t add another routine. If you\'re on the free plan, you\'re probably at its limit of 4. If you have fewer than 4, disconnect and connect again.' : null;
 async function pages(s, route, key, size, stop = () => false) {
   const out = [];
   for (let p = 1; p <= 60; p++) {
@@ -134,7 +136,7 @@ async function handle(req, res) {
       if (!Array.isArray(routines) || !routines.length || routines.length > 10 || !routines.every(r => typeof r?.routine?.title === 'string' && Array.isArray(r.routine.exercises))) throw new Fail(400, 'Nothing valid to save.');
       const saved = [];
       // Only ever creates new routines. If one fails, say which ones already made it.
-      for (const r of routines) try { await hevy(s, '/v1/routines', { method: 'POST', body: JSON.stringify({ routine: r.routine }) }); saved.push(r.routine.title); } catch (e) { return json(res, e.code ?? 502, { error: e.message, saved }); }
+      for (const r of routines) try { await hevy(s, '/v1/routines', { method: 'POST', body: JSON.stringify({ routine: r.routine }) }); saved.push(r.routine.title); } catch (e) { const no = refused(e); return json(res, e.code >= 400 ? e.code : 502, { error: no ?? (e instanceof Fail ? e.message : "Couldn't reach Hevy. Check your connection and try again."), saved, full: !!no }); }
       return json(res, 200, { saved });
     }
     throw new Fail(404, 'Not found.');

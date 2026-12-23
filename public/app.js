@@ -2,6 +2,8 @@ import { MUSCLES, GOALS, LINES, CUT_FROM, audit, plan, routineCopy, tierOf, name
 import { EVIDENCE } from './evidence.js';
 import { protein as proteinFor, guide, FOOD } from './nutrition.js';
 import { cardData, drawCard } from './share.js';
+import { sessions, behind, setText, calendar } from './log.js';
+import { FREE_ROUTINES, slots, chooseCopies, handSteps } from './saving.js';
 import * as demo from './demo.js';
 
 const $ = id => document.getElementById(id);
@@ -10,7 +12,9 @@ const store = { get: k => { try { return JSON.parse(localStorage.getItem('gains-
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 let data = { workouts: demo.workouts(), templates: demo.templates, routines: demo.routines };
-let live = false, server = null, goal = GOALS[store.get('goal')] ? store.get('goal') : 'balanced', off = new Set(), on = new Set(), same = store.get('same') === true, last = null, current = null, saved = false;
+let live = false, server = null, goal = GOALS[store.get('goal')] ? store.get('goal') : 'balanced', off = new Set(), on = new Set(), same = store.get('same') === true, last = null, current = null;
+let days = [], muscle = null, pro = store.get('pro'), picks = new Map(), done = new Set(), chosen = [];
+const reset = () => { picks.clear(); done.clear(); $('savenote').textContent = ''; };
 
 const study = k => { const e = EVIDENCE[k]; return `<details><summary>The study</summary><p><a href="${e.url}" target="_blank" rel="noopener">${esc(e.cite)}</a>. ${esc(e.note)}</p></details>`; };
 
@@ -67,11 +71,12 @@ function render() {
 function draw() {
   const a = audit({ ...data, goal }), m = a.measure;
   last = a; $('share').disabled = m.empty;
-  for (const s of document.querySelectorAll('.chart, main, .how, .change, .sharebar')) s.hidden = m.empty;
+  for (const s of document.querySelectorAll('.log, .chart, main, .how, .change, .sharebar')) s.hidden = m.empty;
+  for (const s of document.querySelectorAll('.src')) { s.textContent = live ? 'Your Hevy log' : 'Sample lifter, not you'; s.classList.toggle('mine', live); }
   if (m.empty) {
     $('head').textContent = 'No workouts to audit yet'; $('sub').textContent = 'Log a week or two in Hevy, then come back.';
     for (const id of ['bars', 'fix', 'tips', 'relax', 'plan', 'scale', 'effort', 'trends']) $(id).innerHTML = '';
-    $('extra').textContent = $('planline').textContent = $('savenote').textContent = ''; $('tipbox').hidden = $('fixmore').hidden = $('samebox').hidden = $('save').hidden = true; $('samenote').textContent = ''; return;
+    $('extra').textContent = $('planline').textContent = $('savenote').textContent = ''; $('tipbox').hidden = $('fixmore').hidden = $('samebox').hidden = $('save').hidden = $('room').hidden = $('copysteps').hidden = true; $('samenote').textContent = ''; return;
   }
   $('samebox').hidden = false;
   const picked = [...a.fix.filter(f => f.kind === 'add' && !off.has(f.id)), ...a.overlap.filter(o => on.has(o.id))];
@@ -80,14 +85,18 @@ function draw() {
   const n = a.fix.length;
   $('head').textContent = n ? `${plural(n, 'thing')} worth fixing, ${a.relax.length} to stop stressing about` : 'Nothing big to fix. Keep doing what you\'re doing.';
   const day = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  $('sub').textContent = `${live ? 'Based' : 'This is a made-up lifter. Connect Hevy to see your own. Based'} on ${plural(m.workouts, 'workout')} and ${plural(m.sets, 'hard set')} from ${day(m.window.start)} to ${day(m.window.end)}.`
+  $('sub').textContent = `${live ? 'From your own Hevy log:' : 'This is a made-up lifter. Connect Hevy to see your own. Based on'} ${plural(m.workouts, 'workout')} and ${plural(m.sets, 'hard set')} from ${day(m.window.start)} to ${day(m.window.end)}.`
     + (m.stale ? ' You haven\'t logged anything recently, so this uses the last 4 weeks you trained.' : m.workouts < 4 ? ' That\'s not much to go on, so take this as a rough first look.' : '');
+
+  days = sessions({ ...data, measured: m }); drawLog();
+  $('charthint').textContent = `Built from ${live ? 'your' : 'the sample lifter\'s'} ${plural(m.workouts, 'workout')} above. Pick a muscle to see exactly which ones.`;
 
   const top = Math.max(24, ...MUSCLES.filter(x => x.core).map(x => Math.max(m.muscles[x.id].perWeek, p.after[x.id]))), W = Math.ceil(top + 1), pc = v => (v / W * 100).toFixed(2) + '%';
   $('scale').innerHTML = [[0, 'Too few'], [LINES.min, 'Best value'], [11, 'Still growing'], [19, 'Small returns']].map(([v, t], i, all) => `<span style="left:${pc(v)};width:${pc((all[i + 1]?.[0] ?? W) - v)}">${t}<br>${v}${i === 3 ? '+' : ''}</span>`).join('');
   $('bars').innerHTML = MUSCLES.filter(x => x.core).map(x => {
     const M = m.muscles[x.id], more = Math.max(0, p.after[x.id] - M.perWeek), less = Math.max(0, M.perWeek - p.after[x.id]), low = tierOf(M.perWeek) === 'low';
-    return `<div class="row${low ? ' low' : ''}"><b>${x.name}</b><div class="track" style="--a:${pc(LINES.min)};--b:${pc(LINES.good)};--u:${100 / W}cqw"><i class="d" style="width:${pc(M.direct)}"></i><i class="i" style="width:${pc(M.indirect)}"></i><i class="p" style="width:${pc(more)}"></i></div><span class="v">${r1(M.perWeek)}${more >= .05 || less >= .05 ? `<small>to ${r1(p.after[x.id])}</small>` : ''}</span></div>`;
+    const now = muscle === x.id, to = more >= .05 || less >= .05 ? r1(p.after[x.id]) : null;
+    return `<div class="mus${low ? ' low' : ''}"><button class="row" id="row-${x.id}" data-m="${x.id}" aria-expanded="${now}" aria-label="${x.name}, ${r1(M.perWeek)} sets a week${low ? ', too few' : ''}${to == null ? '' : `, ${to} with your fixes`}. Show the workouts behind this"><b>${x.name}</b><span class="track" style="--a:${pc(LINES.min)};--b:${pc(LINES.good)}"><i class="d" style="width:${pc(M.direct)}"></i><i class="i" style="width:${pc(M.indirect)}"></i><i class="p" style="width:${pc(more)}"></i></span><span class="v">${r1(M.perWeek)}${to == null ? '' : `<small>to ${to}</small>`}</span></button>${now ? proof(x, m) : ''}</div>`;
   }).join('');
   $('extra').textContent = 'Also counted: ' + MUSCLES.filter(x => !x.core).map(x => `${x.name.toLowerCase()} ${r1(m.muscles[x.id].perWeek)}`).join(', ') + '.' + (m.unknown.length ? ` Skipped because Hevy didn't return details: ${m.unknown.slice(0, 5).join(', ')}.` : '');
 
@@ -97,7 +106,7 @@ function draw() {
   const tips = [...a.overlap, ...a.tips]; $('tips').innerHTML = tips.map(item).join(''); $('tipbox').hidden = !tips.length;
   $('relax').innerHTML = a.relax.map(item).join('');
 
-  $('plan').innerHTML = p.routines.map(x => `<div><h3>${esc(x.r.title)}</h3><ul>${x.changes.map(change).join('')}</ul></div>`).join('');
+  $('plan').innerHTML = p.routines.map(x => `<div><h3>${esc(x.r.title)}</h3><ul>${x.changes.map(change).join('')}</ul><label class="pick" data-copy="${esc(x.r.id)}"><input type="checkbox"><span></span></label></div>`).join('');
   const none = !p.routines.length, todo = p.unplaced.map(u => u.kind === 'swap' ? `swap ${u.from} for ${u.to}` : `add ${u.add} sets a week of ${u.exercise ?? nameOf(u.muscle).toLowerCase()}`).join(', ');
   const t = p.traded, room = MUSCLES.some(x => x.core && m.muscles[x.id].perWeek >= CUT_FROM);
   $('samenote').textContent = !same ? 'Trades added sets for cuts from muscles at 19 or more sets a week. Nothing gets cut below 11.'
@@ -106,9 +115,64 @@ function draw() {
     : room ? 'We couldn\'t trade any. Cutting would leave a muscle under 11 sets, or the sets are in a different routine.' : 'No muscle is at 19 or more sets, so there\'s nothing to trade.';
   $('planline').textContent = none ? (picked.length ? `We couldn't match your recent workouts to a saved routine, so do this yourself: ${todo}.` : a.fix.some(f => f.kind === 'add') || a.overlap.length ? 'Pick a fix or a swap above to see how it changes your routines.' : 'No changes needed.')
     : 'We spread the sets you picked over the routines you already run. We use exercises you already do when we can.' + (todo ? ` We couldn't place everything, so do this yourself: ${todo}.` : '');
-  $('save').hidden = none; $('save').disabled = !live || saved;
-  $('save').textContent = saved ? 'Saved' : `Save ${p.routines.length === 1 ? 'a copy' : `${p.routines.length} copies`} to Hevy`;
-  if (!saved) $('savenote').textContent = none ? '' : live ? 'Saves new routines with "(audit)" in the name. Your originals don\'t change.' : 'This is a made-up lifter. Connect Hevy to save changes to your own routines.';
+  drawSave(p, none);
+}
+
+const date = (t, o = { weekday: 'short', month: 'short', day: 'numeric' }) => new Date(t).toLocaleDateString(undefined, o);
+const weightUnit = () => { const u = store.get('bw')?.u; return u === 'kg' || u === 'lb' ? u : /-(US|LR|MM)$/i.test(navigator.language) ? 'lb' : 'kg'; };
+
+// The calendar: one tile per logged workout, one block per exercise, wider for more sets.
+function drawLog() {
+  const mine = live ? 'Your' : 'The sample lifter\'s';
+  $('logh').textContent = `${mine} ${days.length === 1 ? 'workout' : `${days.length} workouts`}`;
+  $('logsub').textContent = `${live ? 'Straight from your Hevy log.' : 'Made up, so you can look around.'} Each block is an exercise, and wider means more sets. Pick a workout to see every set we read.`;
+  const tile = d => `<button class="wo" data-w="${d.i}" aria-label="${esc(d.title)}, ${date(d.t)}, ${plural(d.sets, 'set')}. Show what we read"><span class="wd">${date(d.t, { month: 'short', day: 'numeric' })}</span><b>${esc(d.title)}</b><span class="strip">${d.items.map(x => `<i class="${x.counted ? '' : 'no'}" style="flex:${x.done.length}" title="${esc(x.title)}, ${plural(x.done.length, 'set')}"></i>`).join('')}</span><span class="wn">${plural(d.sets, 'set')}</span></button>`;
+  $('cal').innerHTML = `<div class="week names" aria-hidden="true">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<span>${x}</span>`).join('')}</div>`
+    + calendar(days).map(w => `<div class="week">${w.map(c => `<div class="day${c.workouts.length ? '' : ' rest'}">${c.workouts.map(tile).join('') || `<span class="wd">${c.date.getDate()}</span>`}</div>`).join('')}</div>`).join('');
+}
+
+// Under a muscle: every exercise that fed its number, on which days, and the math.
+function proof(x, m) {
+  const b = behind(days, x.id, m.weeks), line = [b.direct ? `${b.direct} direct` : '', b.helping ? `${b.helping} helping at half credit` : ''].filter(Boolean).join(' + ');
+  if (!b.exercises.length) return `<div class="proof"><p>None of the ${plural(m.workouts, 'workout')} we read had a set for this.</p></div>`;
+  return `<div class="proof"><p>${line} ${b.direct + b.helping === 1 ? 'set' : 'sets'}, over ${plural(r1(m.weeks), 'week')}, comes to <b>${r1(b.perWeek)} a week</b>.</p>${b.exercises.map(e =>
+    `<div class="ex"><p><b>${esc(e.title)}</b> <span>${e.weight === 1 ? 'direct' : 'helping, counts half'}, ${r1(e.perWeek)} a week</span></p><div class="chips">${e.days.map(d => `<button data-w="${d.i}" aria-label="${date(d.t)}, ${plural(d.sets, 'set')}. Open ${esc(d.title)}">${date(d.t, { month: 'short', day: 'numeric' })} <b>${plural(d.sets, 'set')}</b></button>`).join('')}</div></div>`).join('')}</div>`;
+}
+function openWorkout(i) {
+  const d = days[i]; if (!d) return;
+  $('wotitle').textContent = d.title; $('wowhen').textContent = `${live ? 'From your Hevy log' : 'Made-up sample workout'}, ${date(d.t, { weekday: 'long', month: 'long', day: 'numeric' })}`;
+  $('wolist').innerHTML = d.items.map(x => `<li><b>${esc(x.title)}</b><span>${plural(x.done.length, 'set')}: ${esc(setText(x.done, weightUnit()))}</span><small>${x.counted ? 'Counts for ' + Object.entries(x.credit).sort((a, b) => b[1] - a[1]).map(([k, w]) => `${nameOf(k).toLowerCase()} ${r1(w * x.done.length)}`).join(', ') : 'Not counted toward any muscle'}</small></li>`).join('') || '<li>No finished sets in this one.</li>';
+  $('wo').showModal();
+}
+for (const id of ['cal', 'bars']) $(id).addEventListener('click', e => {
+  const w = e.target.closest('[data-w]'), row = e.target.closest('[data-m]');
+  if (w) return openWorkout(+w.dataset.w);
+  if (row) { muscle = muscle === row.dataset.m ? null : row.dataset.m; const id = row.id; render(); $(id).focus(); }
+});
+$('woclose').addEventListener('click', () => $('wo').close());
+
+// Free Hevy accounts hold 4 routines, and copies take up slots. Work out what fits before anyone presses save.
+function drawSave(p, none) {
+  const left = p.routines.filter(x => !done.has(x.r.id)), have = data.routines.length, s = slots({ have, need: left.length, pro });
+  chosen = chooseCopies(left, s.room, picks);
+  const allDone = !none && !left.length, full = chosen.length >= s.room;
+  for (const l of $('plan').querySelectorAll('[data-copy]')) {
+    const id = l.dataset.copy, box = l.querySelector('input'), saved = done.has(id);
+    l.hidden = !saved && s.room === 0;
+    box.checked = saved || chosen.some(x => x.r.id === id); box.disabled = saved || (full && !box.checked);
+    l.querySelector('span').textContent = saved ? 'Saved to Hevy' : 'Save a copy of this one';
+  }
+  $('room').hidden = none || allDone || !s.tight;
+  const who = live ? 'You have' : 'This lifter has', old = data.routines.filter(r => / \(audit\)$/.test(r?.title ?? '')).slice(0, 2).map(r => `"${r.title}"`);
+  $('roomh').textContent = s.pro ? 'Hevy Pro has no routine limit' : !s.room ? 'No free routine slots' : s.short ? `Room for ${s.room} of these ${left.length} copies` : 'These just fit';
+  $('roomp').textContent = s.pro ? `${who} ${plural(have, 'routine')}, so all of these copies fit. Not on Pro anymore? Untick this.`
+    : `${who} ${plural(have, 'routine')}, and Hevy's free plan stops at ${FREE_ROUTINES}. ` + (s.room ? 'We picked the biggest changes first. Swap the picks if you like, and make the rest by hand.' : 'You can still make these changes by hand in the routines you already have. It doesn\'t take a slot.')
+      + (old.length ? ` If you're done with ${old.join(' and ')}, deleting ${old.length > 1 ? 'them' : 'it'} in Hevy frees up room.` : '');
+  $('pro').checked = s.pro; $('recheck').hidden = !live || s.pro;
+  $('copysteps').hidden = none; $('copysteps').className = !none && !s.room ? 'solid' : '';
+  $('save').hidden = none || allDone || !s.room; $('save').disabled = !live || !chosen.length;
+  $('save').textContent = `Save ${chosen.length === 1 ? '1 copy' : `${chosen.length} copies`} to Hevy`;
+  $('saveinfo').textContent = none || allDone || !s.room ? '' : live ? 'Saves new routines with "(audit)" in the name. Your originals don\'t change.' : 'This is a made-up lifter. Connect Hevy to save changes to your own routines.';
 }
 
 const say = t => { $('msg').textContent = t; $('msg').hidden = !t; };
@@ -119,12 +183,12 @@ const api = async (path, opt) => {
 const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 $('goals').insertAdjacentHTML('beforeend', Object.entries(GOALS).map(([k, g]) => `<label><input type="radio" name="goal" id="goal-${k}" value="${k}" ${k === goal ? 'checked' : ''}><span>${g.name}</span></label>`).join(''));
-$('goals').addEventListener('change', e => { goal = e.target.value; store.set('goal', goal); off.clear(); on.clear(); saved = false; render(); });
-$('fix').addEventListener('change', e => { const id = e.target.dataset.id; if (!id) return; e.target.checked ? off.delete(id) : off.add(id); saved = false; render(); $('pick-' + id)?.focus(); });
+$('goals').addEventListener('change', e => { goal = e.target.value; store.set('goal', goal); off.clear(); on.clear(); reset(); render(); });
+$('fix').addEventListener('change', e => { const id = e.target.dataset.id; if (!id) return; e.target.checked ? off.delete(id) : off.add(id); reset(); render(); $('pick-' + id)?.focus(); });
 
-$('tips').addEventListener('change', e => { const id = e.target.dataset.swap; if (!id) return; e.target.checked ? on.add(id) : on.delete(id); saved = false; render(); $('pick-' + id)?.focus(); });
+$('tips').addEventListener('change', e => { const id = e.target.dataset.swap; if (!id) return; e.target.checked ? on.add(id) : on.delete(id); reset(); render(); $('pick-' + id)?.focus(); });
 $('same').checked = same;
-$('same').addEventListener('change', e => { same = e.target.checked; store.set('same', same); saved = false; render(); });
+$('same').addEventListener('change', e => { same = e.target.checked; store.set('same', same); reset(); render(); });
 
 let food = FOOD[store.get('food')] ? store.get('food') : 'maintain';
 $('food').innerHTML = Object.entries(FOOD).map(([k, f]) => `<label><input type="radio" name="food" value="${k}" ${k === food ? 'checked' : ''}><span>${f.name}</span></label>`).join('');
@@ -152,12 +216,31 @@ $('connect').addEventListener('click', async () => {
   if (!server.configured) return say('Add your Hevy client ID and secret to the .env file, then restart the server.');
   location.href = '/login';
 });
-$('save').addEventListener('click', () => { $('dlgl').innerHTML = current.routines.map(x => `<li>${esc(x.r.title)} (audit)</li>`).join(''); $('dlg').showModal(); });
+$('plan').addEventListener('change', e => { const l = e.target.closest('[data-copy]'); if (!l) return; picks.set(l.dataset.copy, e.target.checked); drawSave(current, !current.routines.length); });
+$('pro').addEventListener('change', e => { pro = e.target.checked; store.set('pro', pro); picks.clear(); drawSave(current, !current.routines.length); });
+$('copysteps').addEventListener('click', async () => {
+  const text = handSteps(current.routines.filter(x => !done.has(x.r.id) || done.size === current.routines.length));
+  try { await navigator.clipboard.writeText(text); $('savenote').textContent = 'Copied. Paste it in your notes, then edit each routine in Hevy.'; }
+  catch { $('savenote').textContent = 'Your browser blocked copying. The same steps are listed above.'; }
+});
+$('recheck').addEventListener('click', async () => {
+  $('recheck').disabled = true; $('savenote').textContent = 'Checking your routines';
+  try { data = await api('/api/data'); render(); $('savenote').textContent = `Checked. You have ${plural(data.routines.length, 'routine')} in Hevy now.`; }
+  catch (e) { $('savenote').textContent = e.message; }
+  $('recheck').disabled = false;
+});
+$('save').addEventListener('click', () => { $('dlgl').innerHTML = chosen.map(x => `<li>${esc(x.r.title)} (audit)</li>`).join(''); $('dlg').showModal(); });
 $('no').addEventListener('click', () => $('dlg').close());
 $('yes').addEventListener('click', async () => {
   $('dlg').close(); $('save').disabled = true; $('save').textContent = 'Saving';
-  try { const r = await post('/api/routines', { routines: current.routines.map(routineCopy) }); saved = true; render(); $('savenote').textContent = `Saved ${r.saved.join(', ')}. Open Hevy to use them.`; }
-  catch (e) { render(); $('savenote').textContent = e.message + (e.saved?.length ? ` These did save: ${e.saved.join(', ')}. Delete them in Hevy before you try again.` : ' Nothing was saved.'); }
+  const sent = chosen;
+  // Remember what made it, so trying again never saves the same copy twice and the slot count stays right.
+  const keep = titles => { sent.slice(0, titles.length).forEach((x, i) => { done.add(x.r.id); data.routines = [...data.routines, { id: `saved-${data.routines.length}`, title: titles[i], exercises: [] }]; }); render(); };
+  try { const r = await post('/api/routines', { routines: sent.map(routineCopy) }); keep(r.saved); $('savenote').textContent = `Saved ${r.saved.join(', ')}. Open Hevy to use ${r.saved.length === 1 ? 'it' : 'them'}.`; }
+  catch (e) {
+    const ok = e.saved ?? []; if (e.full) { pro = false; store.set('pro', false); }
+    keep(ok); $('savenote').textContent = `${e.message}${ok.length ? ` These did save: ${ok.join(', ')}.` : ' Nothing was saved.'}`;
+  }
 });
 
 render(); protein();
@@ -166,7 +249,8 @@ if (why) { say(why); history.replaceState(null, '', location.pathname); }
 try { const r = await fetch('./api/me'), b = await r.json(); if (b.app === 'gains-audit') server = b; } catch {}
 if (server?.connected) {
   $('who').textContent = server.username ?? 'Connected'; $('connect').textContent = 'Disconnect';
-  say('Loading your workouts from Hevy');
-  try { data = await api('/api/data'); live = true; say(''); render(); }
-  catch (e) { $('who').textContent = 'Sample lifter'; say(`${e.message} Showing the sample lifter for now.`); live = false; $('connect').textContent = 'Connect Hevy'; }
+  document.body.classList.add('busy'); $('head').textContent = 'Reading your workouts from Hevy'; $('sub').textContent = 'This takes a few seconds.'; // don't show the sample as if it's theirs
+  try { data = await api('/api/data'); live = true; render(); }
+  catch (e) { $('who').textContent = ''; say(`${e.message} Showing the sample lifter for now.`); live = false; $('connect').textContent = 'Connect Hevy'; render(); }
+  document.body.classList.remove('busy');
 }
