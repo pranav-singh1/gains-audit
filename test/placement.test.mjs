@@ -72,7 +72,7 @@ test('leg days logged by hand are found, and the glute fix goes there', () => {
 });
 test('every change says where it comes from: the log, a study or our call', () => {
   const { p } = mixed(), why = p.days.find(x => x.kind === 'legs').changes[0].why;
-  assert.deepEqual([...new Set(why.map(w => w.from))].sort(), ['call', 'log', 'study']); assert.match(why.map(w => w.text).join(' '), /Not counting abs, all of the sets on your leg days are leg work.*get 2 sets a week now, and would get about 6 with this plan.*about 2 times a week/);
+  assert.deepEqual([...new Set(why.map(w => w.from))].sort(), ['call', 'log', 'study']); assert.match(why.map(w => w.text).join(' '), /Not counting abs, all of the sets on your leg days are leg work.*get 2 sets a week now, and would get about 6 with this plan.*about 2 times a week, so that adds about 4 a week/);
   for (const w of why) if (w.from === 'study') assert.ok(EVIDENCE[w.evidence]);
 });
 test('days are sorted by what was trained, not by their names', () => {
@@ -84,3 +84,16 @@ test('squats count fully for glutes and not for hamstrings, other leg lifts keep
   assert.deepEqual([credit(T('Hip Abduction (Machine)', 'abductors')), credit(T('Hip Adduction (Machine)', 'adductors')), credit(T('Back Extension', 'lower_back', ['glutes']))], [{ abductors: 1 }, { adductors: 1 }, { lower_back: 1, glutes: .5 }]);
 });
 test('the page script parses', () => { const r = spawnSync(process.execPath, ['--check', 'public/app.js'], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); });
+// The page once said "adding about 5" for hamstrings while the chart went up by 9: 6 from leg curls and 3 credited to hip thrusts.
+const THRUST = T('Hip Thrust (Machine)', 'glutes', ['hamstrings']), RDL = 'Romanian Deadlift (Barbell)', CURL = 'Seated Leg Curl (Machine)', twice = ex => [0, 7, 14, 21, 28].flatMap(w => [1, 4].map(d => W(w + d, ex)));
+test('hip thrusts give no hamstring credit, so they can\'t inflate it', () => {
+  assert.deepEqual(credit(THRUST), { glutes: 1 });
+  const lib = [...LIB.filter(t => t.title !== 'Hip Thrust (Barbell)'), THRUST], ws = twice([[CURL, 3], ['Leg Extension (Machine)', 3]]), measured = audit({ workouts: ws, templates: lib, now }).measure;
+  const p = plan({ picked: [add('glutes'), add('hamstrings', 5)], routines: [], templates: lib, workouts: ws, measured }); assert.equal(measured.muscles.hamstrings.perWeek, 6); assert.equal(p.after.hamstrings, 12); assert.equal(p.after.glutes, 6);
+});
+test('help from other added lifts is taken off what a fix still needs, or explained', () => {
+  const ws = twice([[RDL, 1], ['Leg Extension (Machine)', 3]]), { p, measured } = go(ws, [], [add('hamstrings'), add('glutes', 3)]);
+  assert.ok(p.after.glutes >= measured.muscles.glutes.perWeek + 3); assert.ok(!p.days[0].changes.some(c => c.muscle === 'glutes')); assert.match(say(p), /Your glutes already get enough help/);
+  const more = go(ws, [], [add('hamstrings'), add('glutes', 6)]).p, why = more.days[0].changes.find(c => c.muscle === 'glutes').why.map(w => w.text).join(' ');
+  assert.match(why, /About 3 of that is help from Romanian Deadlift \(Barbell\), which we added for something else/);
+});

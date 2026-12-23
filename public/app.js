@@ -1,10 +1,10 @@
-import { MUSCLES, GOALS, LINES, CUT_FROM, audit, plan, leftovers, routineCopy, tierOf, nameOf, r1, breakNote } from './engine.js';
+import { MUSCLES, GOALS, LINES, CUT_FROM, LEAVE_OUT, withPicks, audit, plan, leftovers, routineCopy, tierOf, nameOf, r1, breakNote } from './engine.js';
 import { EVIDENCE } from './evidence.js';
 import { protein as proteinFor, guide, FOOD } from './nutrition.js';
 import { cardData, drawCard } from './share.js';
 import { icon } from './icons.js';
 import { sessions, routineLog, behind, setText, calendar } from './log.js';
-import { FREE_ROUTINES, slots, chooseCopies, handSteps } from './saving.js';
+import { FREE_ROUTINES, slots, wanted, chooseCopies, handSteps } from './saving.js';
 import * as demo from './demo.js';
 
 const $ = id => document.getElementById(id);
@@ -15,6 +15,8 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 let data = { workouts: demo.workouts(), templates: demo.templates, routines: demo.routines };
 let live = false, server = null, goal = GOALS[store.get('goal')] ? store.get('goal') : 'balanced', off = new Set(), on = new Set(), same = store.get('same') === true, last = null, current = null;
 let days = [], muscle = null, pro = store.get('pro'), picks = new Map(), done = new Set(), chosen = [];
+const placed = Object.assign({}, store.get('muscles')); // exercise id to the muscle someone picked for it
+let oddFor = null;
 const fresh = new Set(); // copies saved during this visit
 const reset = () => { picks.clear(); done.clear(); $('savenote').textContent = ''; };
 
@@ -65,6 +67,9 @@ const reasonList = c => `<details><summary>Why this?</summary><ul class="why">${
 const change = x => (c, i) => `<li id="chg-${esc(x.r.id)}-${i}">` + (c.type === 'swap' ? `<span class="plus">Swap</span> ${esc(c.from.title)} for ${esc(c.template.title)}`
   : `<span class="${c.type === 'cut' ? 'minus' : 'plus'}">${c.type === 'cut' ? '-' : '+'}${plural(c.sets, 'set')}</span> ${esc(c.template.title)}${c.type === 'cut' || c.existing ? '' : ' (new)'}`) + reasonList(c) + '</li>';
 
+// The new routine a set of hand logged days would turn into, with the changes already in it.
+const built = x => `<details id="built-${esc(x.r.id)}"><summary>See the new routine</summary><p>The lifts you do most on these days, with the sets and weights from the last time you did each, plus the changes above.</p><ul>${routineCopy(x).routine.exercises.map(e => `<li>${esc(data.templates.find(t => t?.id === e.exercise_template_id)?.title ?? 'Exercise')}, ${plural(e.sets.length, 'set')}</li>`).join('')}</ul></details>`;
+
 // Redrawing a list closes what was open in it, so remember and reopen.
 const spot = d => `${d.closest('[id]')?.id}|${d.closest('.item')?.querySelector('h3')?.textContent}|${d.querySelector('summary').textContent}`;
 function render() {
@@ -72,7 +77,8 @@ function render() {
   draw();
   for (const d of document.querySelectorAll('details')) if (open.has(spot(d))) d.open = true;
 }
-function draw() {
+const withPlaced = () => ({ ...data, templates: withPicks({ ...data, picks: placed }) });
+function draw(data = withPlaced()) { // everything in here sees the picked muscles
   const a = audit({ ...data, goal }), m = a.measure;
   last = a; $('share').disabled = m.empty;
   for (const s of document.querySelectorAll('.log, .chart, main, .how, .change, .sharebar')) s.hidden = m.empty;
@@ -94,7 +100,7 @@ function draw() {
     + (m.stale ? ' You haven\'t logged anything recently, so this uses the last 4 weeks you trained.' : m.workouts < 4 ? ' That\'s not much to go on, so take this as a rough first look.' : '');
 
   days = sessions({ ...data, measured: m }); drawLog();
-  $('charthint').textContent = `Built from ${live ? 'your' : 'the sample lifter\'s'} ${plural(m.workouts, 'workout')} above. Pick a muscle to see exactly which ones.`;
+  $('charthint').textContent = `Built from ${live ? 'your' : 'the sample lifter\'s'} ${plural(m.workouts, 'logged workout')}. Pick a muscle to see exactly which ones.`;
 
   const top = Math.max(24, ...MUSCLES.filter(x => x.core).map(x => Math.max(m.muscles[x.id].perWeek, p.after[x.id]))), W = Math.ceil(top + 1), pc = v => (v / W * 100).toFixed(2) + '%';
   $('scale').innerHTML = [[0, 'Too few'], [LINES.min, 'Best value'], [11, 'Still growing'], [19, 'Small returns']].map(([v, t], i, all) => `<span style="left:${pc(v)};width:${pc((all[i + 1]?.[0] ?? W) - v)}">${t}<br>${v}${i === 3 ? '+' : ''}</span>`).join('');
@@ -103,7 +109,8 @@ function draw() {
     const now = muscle === x.id, to = more >= .05 || less >= .05 ? r1(p.after[x.id]) : null;
     return `<div class="mus${low ? ' low' : ''}"><button class="row" id="row-${x.id}" data-m="${x.id}" aria-expanded="${now}" aria-label="${x.name}, ${r1(M.perWeek)} sets a week${low ? ', too few' : ''}${to == null ? '' : `, ${to} with your fixes`}. Show the workouts behind this"><b>${x.name}</b><span class="track" style="--a:${pc(LINES.min)};--b:${pc(LINES.good)}"><i class="d" style="width:${pc(M.direct)}"></i><i class="i" style="width:${pc(M.indirect)}"></i><i class="p" style="width:${pc(more)}"></i></span><span class="v">${r1(M.perWeek)}${to == null ? '' : `<small>to ${to}</small>`}</span></button>${now ? proof(x, m) : ''}</div>`;
   }).join('');
-  $('extra').textContent = 'Also counted: ' + MUSCLES.filter(x => !x.core).map(x => `${x.name.toLowerCase()} ${r1(m.muscles[x.id].perWeek)}`).join(', ') + '.' + (m.muscles.abductors.perWeek ? ' Hip abduction mostly works the side of your glutes, so it\'s listed apart from them. That\'s going by anatomy, not a growth study.' : '') + (m.unknown.length ? ` Skipped because Hevy didn't return details: ${m.unknown.slice(0, 5).join(', ')}.` : '');
+  drawOdd(m.unplaced);
+  $('extra').textContent = 'Also counted: ' + MUSCLES.filter(x => !x.core).map(x => `${x.name.toLowerCase()} ${r1(m.muscles[x.id].perWeek)}`).join(', ') + '.' + (m.muscles.abductors.perWeek ? ' Hip abduction mostly works the side of your glutes, so it\'s listed apart from them. That\'s going by anatomy, not a growth study.' : ''); // lifts Hevy sent no details for are listed in drawOdd
 
   $('fix').innerHTML = a.fix.map(fixItem).join('') || '<div class="item"><h3>Nothing here</h3><p>Every muscle is getting enough sets to grow.</p></div>';
   $('fixmore').hidden = !a.more; $('fixmore').textContent = `Plus ${a.more} more we left out so this stays doable. Fix these first, then check back.`;
@@ -112,7 +119,7 @@ function draw() {
   $('relax').innerHTML = a.relax.map(item).join('');
 
   $('plan').innerHTML = p.routines.map(x => `<div><h3>${esc(x.r.title)}</h3><ul>${x.changes.map(change(x)).join('')}</ul><label class="pick" data-copy="${esc(x.r.id)}"><input type="checkbox"><span></span></label></div>`).join('')
-    + p.days.map(x => `<div><h3>${live ? 'Your' : 'Their'} ${esc(x.r.title.toLowerCase())}</h3><p>${plural(x.count, 'workout')} logged without a saved routine, last on ${day(x.last)}. There's nothing to save, so just add this next time.</p><ul>${x.changes.map(change(x)).join('')}</ul></div>`).join('');
+    + p.days.map(x => `<div><h3>${live ? 'Your' : 'Their'} ${esc(x.r.title.toLowerCase())}s</h3><p>${plural(x.count, 'workout')} logged without a saved routine, last on ${day(x.last)}. Add this next time, or save a new routine built from them.</p><ul>${x.changes.map(change(x)).join('')}</ul>${built(x)}<label class="pick" data-copy="${esc(x.r.id)}"><input type="checkbox"><span></span></label></div>`).join('');
   const none = !p.routines.length, nowhere = none && !p.days.length, todo = leftovers(p.unplaced).join(' ');
   const t = p.traded, room = MUSCLES.some(x => x.core && m.muscles[x.id].perWeek >= CUT_FROM);
   $('samenote').textContent = !same ? 'Trades added sets for cuts from muscles at 19 or more sets a week. Nothing gets cut below 11.'
@@ -121,7 +128,7 @@ function draw() {
     : room ? 'We couldn\'t trade any. Cutting would leave a muscle under 11 sets, or the sets are on a different day.' : 'No muscle is at 19 or more sets, so there\'s nothing to trade.';
   $('planline').textContent = nowhere ? (picked.length ? todo : a.fix.some(f => f.kind === 'add') || a.overlap.length ? 'Pick a fix or a swap above to see how it changes your routines.' : 'No changes needed.')
     : 'We spread the sets you picked over the days you already train, whether you ran a saved routine or logged them by hand. We use exercises you already do when we can.' + (todo && ` ${todo}`);
-  drawSave(p, none);
+  drawSave(p);
 }
 
 const date = (t, o = { weekday: 'short', month: 'short', day: 'numeric' }) => new Date(t).toLocaleDateString(undefined, o);
@@ -132,12 +139,32 @@ const weightUnit = () => { const u = store.get('bw')?.u; return u === 'kg' || u 
 function drawLog() {
   const mine = live ? 'Your' : 'The sample lifter\'s';
   $('logh').textContent = `${mine} ${days.length === 1 ? 'workout' : `${days.length} workouts`}`;
-  $('logsub').textContent = `${live ? 'Straight from your Hevy log.' : 'Made up, so you can look around.'} The latest one is ${days.at(-1).title}, ${date(days.at(-1).t)} at ${clock(days.at(-1).t)}. Each icon is an exercise. Pick a workout to see every set we read.`;
+  $('logsub').textContent = `${live ? 'Straight from your Hevy log.' : 'Made up, so you can look around.'} Each icon is an exercise. Pick a workout to see every set we read.`;
+  const l = days.at(-1), cal = calendar(days);
+  $('latest').innerHTML = `${live ? 'Your latest workout' : 'Their latest workout'}: <b>${esc(l.title)}</b>, ${date(l.t)} at ${clock(l.t)}`;
+  $('seeall').textContent = days.length === 1 ? 'See it' : `See all ${days.length} workouts`;
+  $('dots').innerHTML = cal.flat().map(c => `<i class="${c.workouts.length ? 'on' : ''}"></i>`).join('');
   const tile = d => `<button class="wo" data-w="${d.i}" aria-label="${esc(d.title)}, ${date(d.t)}, ${plural(d.sets, 'set')}. Show what we read"><span class="wd">${date(d.t, { month: 'short', day: 'numeric' })}</span><b>${esc(d.title)}</b><span class="icons">${d.items.slice(0, d.items.length > 10 ? 9 : 10).map(x => `<span class="${x.counted ? '' : 'no'}" title="${esc(x.title)}, ${plural(x.done.length, 'set')}">${icon(x.title, x.muscle)}</span>`).join('')}${d.items.length > 10 ? `<small>+${d.items.length - 9}</small>` : ''}</span><span class="wn">${plural(d.sets, 'set')}</span></button>`;
   const rs = routineLog(data.routines.filter(r => !String(r?.id).startsWith('saved-')), days);
   $('routinelist').innerHTML = rs.length ? `<h3>${live ? 'Your' : 'Their'} ${plural(rs.length, 'saved routine')}</h3><ul>${rs.map(r => `<li><b>${esc(r.title)}</b><span>${plural(r.exercises, 'exercise')}. ${r.times ? `Done ${r.times === 1 ? 'once' : `${r.times} times`}, last on ${date(r.last)}` : 'Not done in these workouts'}</span></li>`).join('')}</ul>` : '';
   $('cal').innerHTML = `<div class="week names" aria-hidden="true">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<span>${x}</span>`).join('')}</div>`
-    + calendar(days).map(w => `<div class="week">${w.map(c => `<div class="day${c.workouts.length ? '' : ' rest'}">${c.workouts.map(tile).join('') || `<span class="wd">${c.date.getDate()}</span>`}</div>`).join('')}</div>`).join('');
+    + cal.map(w => `<div class="week">${w.map(c => `<div class="day${c.workouts.length ? '' : ' rest'}">${c.workouts.map(tile).join('') || `<span class="wd">${c.date.getDate()}</span>`}</div>`).join('')}</div>`).join('');
+}
+
+// Lifts we couldn't place, each with a muscle picker. Opens by itself while any still need one.
+const ODD = { missing: 'Hevy sent no details for it.', muscle: 'Hevy doesn\'t say which muscle it trains.', shoulder: 'It\'s a shoulder lift, but the name doesn\'t say front, side or rear.' };
+function drawOdd(list) {
+  const todo = list.filter(u => !u.pick).length;
+  $('odd').hidden = !list.length;
+  $('oddsum').textContent = todo ? `We couldn't place ${plural(todo, 'lift')}` : `Muscles picked for ${plural(list.length, 'lift')}`;
+  if (oddFor !== data) { oddFor = data; $('odd').open = todo > 0; }
+  const row = (u, i) => {
+    const first = u.why === 'shoulder' ? ['side_delts', 'rear_delts', 'front_delts'] : [], order = [...first.map(id => MUSCLES.find(x => x.id === id)), ...MUSCLES.filter(x => !first.includes(x.id))];
+    const now = u.pick === LEAVE_OUT ? 'Left out, so its sets don\'t count.' : u.pick ? `Counts for ${nameOf(u.pick).toLowerCase()}, your pick.` : `${ODD[u.why]} ${u.why === 'shoulder' ? 'Counted as front for now.' : u.partly ? 'Only its helping muscles count so far.' : 'Not counted yet.'}`;
+    return `<li><label for="odd-${i}"><b>${esc(u.title)}</b><span>${plural(u.sets, 'set')}. ${now}</span></label><select id="odd-${i}" data-odd="${esc(u.id)}"><option value="">${u.pick ? 'Undo my pick' : 'Pick its main muscle'}</option>${order.map(x => `<option value="${x.id}"${u.pick === x.id ? ' selected' : ''}>${x.name}</option>`).join('')}<option value="${LEAVE_OUT}"${u.pick === LEAVE_OUT ? ' selected' : ''}>Leave it out</option></select></li>`;
+  };
+  const rows = list.map(row);
+  $('oddlist').innerHTML = `<ul>${rows.slice(0, 5).join('')}</ul>${rows.length > 5 ? `<details><summary>${rows.length - 5} more</summary><ul>${rows.slice(5).join('')}</ul></details>` : ''}`;
 }
 
 // Under a muscle: every exercise that fed its number, on which days, and the math.
@@ -158,29 +185,36 @@ for (const id of ['cal', 'bars']) $(id).addEventListener('click', e => {
   if (w) return openWorkout(+w.dataset.w);
   if (row) { muscle = muscle === row.dataset.m ? null : row.dataset.m; const id = row.id; render(); $(id).focus(); }
 });
+$('oddlist').addEventListener('change', e => {
+  const { odd } = e.target.dataset, { id, value } = e.target; if (!odd) return;
+  if (value) placed[odd] = value; else delete placed[odd];
+  store.set('muscles', placed); reset(); render(); $(id)?.focus();
+});
 $('woclose').addEventListener('click', () => $('wo').close());
 
 // Free Hevy accounts hold 4 routines, and copies take up slots. Work out what fits before anyone presses save.
-function drawSave(p, none) {
-  const left = p.routines.filter(x => !done.has(x.r.id)), have = data.routines.length, s = slots({ have, need: left.length, pro });
+function drawSave(p) {
+  const owned = x => x.hand && !done.has(x.r.id) && data.routines.some(r => r?.title === `${x.r.title} (audit)`);
+  const all = [...p.routines, ...p.days.filter(x => !owned(x))], none = !all.length;
+  const left = all.filter(x => !done.has(x.r.id)), want = left.filter(x => wanted(x, picks)), have = data.routines.length, s = slots({ have, need: want.length, pro });
   chosen = chooseCopies(left, s.room, picks);
   const allDone = !none && !left.length, full = chosen.length >= s.room;
   for (const l of $('plan').querySelectorAll('[data-copy]')) {
-    const id = l.dataset.copy, box = l.querySelector('input'), saved = done.has(id);
-    l.hidden = !saved && s.room === 0;
+    const id = l.dataset.copy, box = l.querySelector('input'), saved = done.has(id), day = p.days.find(x => x.r.id === id), had = !!day && owned(day);
+    box.hidden = had; l.hidden = !saved && !had && s.room === 0;
     box.checked = saved || chosen.some(x => x.r.id === id); box.disabled = saved || (full && !box.checked);
-    l.querySelector('span').textContent = saved ? 'Saved to Hevy' : 'Save a copy of this one';
+    l.querySelector('span').textContent = saved ? 'Saved to Hevy' : had ? `You already have "${day.r.title} (audit)" in Hevy` : day ? 'Save as a new routine' : 'Save a copy of this one';
   }
-  $('room').hidden = none || allDone || !s.tight;
+  $('room').hidden = none || allDone || !(s.tight || !s.room || (full && left.length > chosen.length));
   const who = live ? 'You have' : 'This lifter has', old = data.routines.filter(r => / \(audit\)$/.test(r?.title ?? '') && !fresh.has(r.title)).slice(0, 2).map(r => `"${r.title}"`);
-  $('roomh').textContent = s.pro ? 'Hevy Pro has no routine limit' : !s.room ? 'No free routine slots' : s.short ? `Room for ${s.room} of these ${left.length} copies` : 'These just fit';
-  $('roomp').textContent = s.pro ? `${who} ${plural(have, 'routine')}, so all of these copies fit. Not on Pro anymore? Untick this.`
+  $('roomh').textContent = s.pro ? 'Hevy Pro has no routine limit' : !s.room ? 'No free routine slots' : s.short ? `Room for ${s.room} of these ${want.length} routines` : left.length > chosen.length ? `Room for ${plural(s.room, 'more routine')}` : 'These just fit';
+  $('roomp').textContent = s.pro ? `${who} ${plural(have, 'routine')}, so all of these fit. Not on Pro anymore? Untick this.`
     : `${who} ${plural(have, 'routine')}, and Hevy's free plan stops at ${FREE_ROUTINES}. ` + (s.room ? 'We picked the biggest changes first. Swap the picks if you like, and make the rest by hand.' : 'You can still make these changes by hand in the routines you already have. It doesn\'t take a slot.')
       + (old.length ? ` If you're done with ${old.join(' and ')}, deleting ${old.length > 1 ? 'them' : 'it'} in Hevy frees up room.` : '');
   $('pro').checked = s.pro; $('recheck').hidden = !live || s.pro;
-  $('copysteps').hidden = none && !p.days.length; $('copysteps').className = none || !s.room ? 'solid' : '';
-  $('save').hidden = none || allDone || !s.room; $('save').disabled = !live || !chosen.length;
-  $('save').textContent = `Save ${chosen.length === 1 ? '1 copy' : `${chosen.length} copies`} to Hevy`;
+  $('copysteps').hidden = none && !p.days.length; $('copysteps').className = none || !s.room || !want.length ? 'solid' : '';
+  $('save').hidden = none || allDone || !s.room || !want.length; $('save').disabled = !live || !chosen.length;
+  $('save').textContent = `Save ${chosen.some(x => x.hand) ? plural(chosen.length, 'routine') : chosen.length === 1 ? '1 copy' : `${chosen.length} copies`} to Hevy`;
   $('saveinfo').textContent = none || allDone || !s.room ? '' : live ? 'Saves new routines with "(audit)" in the name. Your originals don\'t change.' : 'This is a made-up lifter. Connect Hevy to save changes to your own routines.';
 }
 
@@ -225,8 +259,8 @@ $('connect').addEventListener('click', async () => {
   if (!server.configured) return say('Connecting to Hevy isn\'t set up on this site yet. You can still look around with the sample lifter.');
   location.href = '/login';
 });
-$('plan').addEventListener('change', e => { const l = e.target.closest('[data-copy]'); if (!l) return; picks.set(l.dataset.copy, e.target.checked); drawSave(current, !current.routines.length); });
-$('pro').addEventListener('change', e => { pro = e.target.checked; store.set('pro', pro); picks.clear(); drawSave(current, !current.routines.length); });
+$('plan').addEventListener('change', e => { const l = e.target.closest('[data-copy]'); if (!l) return; picks.set(l.dataset.copy, e.target.checked); drawSave(current); });
+$('pro').addEventListener('change', e => { pro = e.target.checked; store.set('pro', pro); picks.clear(); drawSave(current); });
 $('copysteps').addEventListener('click', async () => {
   const text = handSteps([...current.routines.filter(x => !done.has(x.r.id) || done.size === current.routines.length), ...current.days]);
   try { await navigator.clipboard.writeText(text); $('savenote').textContent = 'Copied. Paste it in your notes, then use it as you log or edit in Hevy.'; }
@@ -238,7 +272,7 @@ $('recheck').addEventListener('click', async () => {
   catch (e) { $('savenote').textContent = e.message; }
   $('recheck').disabled = false;
 });
-$('save').addEventListener('click', () => { $('dlgl').innerHTML = chosen.map(x => `<li>${esc(x.r.title)} (audit)</li>`).join(''); $('dlg').showModal(); });
+$('save').addEventListener('click', () => { $('dlgl').innerHTML = chosen.map(x => `<li>${esc(x.r.title)} (audit)${x.hand ? ', built from days you logged by hand' : ''}</li>`).join(''); $('dlg').showModal(); });
 $('no').addEventListener('click', () => $('dlg').close());
 $('yes').addEventListener('click', async () => {
   $('dlg').close(); $('save').disabled = true; $('save').textContent = 'Saving';
