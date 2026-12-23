@@ -74,9 +74,9 @@ function render() {
   draw();
   for (const d of document.querySelectorAll('details')) if (open.has(spot(d))) d.open = true;
 }
-function draw() {
-  const seen = { ...data, templates: withPicks({ ...data, picks: placed }) };
-  const a = audit({ ...seen, goal }), m = a.measure;
+const withPlaced = () => ({ ...data, templates: withPicks({ ...data, picks: placed }) });
+function draw(data = withPlaced()) { // everything in here sees the picked muscles
+  const a = audit({ ...data, goal }), m = a.measure;
   last = a; $('share').disabled = m.empty;
   for (const s of document.querySelectorAll('.log, .chart, main, .how, .change, .sharebar')) s.hidden = m.empty;
   for (const s of document.querySelectorAll('.src')) { s.textContent = live ? 'Your Hevy log' : 'Sample lifter, not you'; s.classList.toggle('mine', live); }
@@ -87,7 +87,7 @@ function draw() {
   }
   $('samebox').hidden = false;
   const picked = [...a.fix.filter(f => f.kind === 'add' && !off.has(f.id)), ...a.overlap.filter(o => on.has(o.id))];
-  const p = plan({ picked, ...seen, measured: m, sameTime: same, goal });
+  const p = plan({ picked, ...data, measured: m, sameTime: same, goal });
   current = p;
   const n = a.fix.length;
   $('head').textContent = n ? `${plural(n, 'thing')} worth fixing, ${a.relax.length} to stop stressing about` : 'Nothing big to fix. Keep doing what you\'re doing.';
@@ -96,7 +96,7 @@ function draw() {
     + breakNote(m)
     + (m.stale ? ' You haven\'t logged anything recently, so this uses the last 4 weeks you trained.' : m.workouts < 4 ? ' That\'s not much to go on, so take this as a rough first look.' : '');
 
-  days = sessions({ ...seen, measured: m }); drawLog(); drawOdd(m.unplaced);
+  days = sessions({ ...data, measured: m }); drawLog();
   $('charthint').textContent = `Built from ${live ? 'your' : 'the sample lifter\'s'} ${plural(m.workouts, 'workout')} above. Pick a muscle to see exactly which ones.`;
 
   const top = Math.max(24, ...MUSCLES.filter(x => x.core).map(x => Math.max(m.muscles[x.id].perWeek, p.after[x.id]))), W = Math.ceil(top + 1), pc = v => (v / W * 100).toFixed(2) + '%';
@@ -106,6 +106,7 @@ function draw() {
     const now = muscle === x.id, to = more >= .05 || less >= .05 ? r1(p.after[x.id]) : null;
     return `<div class="mus${low ? ' low' : ''}"><button class="row" id="row-${x.id}" data-m="${x.id}" aria-expanded="${now}" aria-label="${x.name}, ${r1(M.perWeek)} sets a week${low ? ', too few' : ''}${to == null ? '' : `, ${to} with your fixes`}. Show the workouts behind this"><b>${x.name}</b><span class="track" style="--a:${pc(LINES.min)};--b:${pc(LINES.good)}"><i class="d" style="width:${pc(M.direct)}"></i><i class="i" style="width:${pc(M.indirect)}"></i><i class="p" style="width:${pc(more)}"></i></span><span class="v">${r1(M.perWeek)}${to == null ? '' : `<small>to ${to}</small>`}</span></button>${now ? proof(x, m) : ''}</div>`;
   }).join('');
+  drawOdd(m.unplaced);
   $('extra').textContent = 'Also counted: ' + MUSCLES.filter(x => !x.core).map(x => `${x.name.toLowerCase()} ${r1(m.muscles[x.id].perWeek)}`).join(', ') + '.' + (m.muscles.abductors.perWeek ? ' Hip abduction mostly works the side of your glutes, so it\'s listed apart from them. That\'s going by anatomy, not a growth study.' : ''); // lifts Hevy sent no details for are listed in drawOdd
 
   $('fix').innerHTML = a.fix.map(fixItem).join('') || '<div class="item"><h3>Nothing here</h3><p>Every muscle is getting enough sets to grow.</p></div>';
