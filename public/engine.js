@@ -247,7 +247,7 @@ export function audit(input) {
   }
   for (const f of fix) if (trend.muscles[f.muscle] === 'up') {
     f.rank -= 15; if (f.payoff === 'Big') f.payoff = 'Medium';
-    f.why += ' Your lifts for it are going up though, so what you\'re doing is working and this can wait.';
+    f.why += trend.machines[f.muscle] ? ' Your weights for it are going up though. If that\'s on the same machines, what you\'re doing is working and this can wait.' : ' Your lifts for it are going up though, so what you\'re doing is working and this can wait.';
   }
   const effort = readEffort(m, core);
   if (effort.zone === 'easy') fix.push({ id: 'effort', kind: 'effort', rank: 18, title: 'Push more of your sets closer to failure', why: effort.why, payoff: 'Medium', evidence: 'failure', sure: 'Decent' });

@@ -50,14 +50,14 @@ const item = x => `<div class="item"><h3>${esc(x.title)}</h3><p>${esc(x.why)}</p
   ${x.kind === 'swap' ? `<label class="pick"><input type="checkbox" id="pick-${x.id}" data-swap="${x.id}" ${on.has(x.id) ? 'checked' : ''}>Swap this in my routines</label>` : ''}</div>`;
 
 const DIR = { up: ['Up', 'up'], down: ['Down', ''], flat: ['Holding steady', 'quiet'], unclear: ['Unclear', 'quiet'] };
-function trendBox({ lifts, muscles }) {
+function trendBox({ lifts, muscles, machines = {} }) {
   const up = Object.keys(muscles).filter(k => muscles[k] === 'up').map(k => nameOf(k).toLowerCase()), and = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`;
-  const line = l => `<div class="trend"><b>${esc(l.title)}</b><span class="${DIR[l.trend][1]}">${l.trend === 'up' || l.trend === 'down' ? `${DIR[l.trend][0]} about ${Math.max(1, Math.round(Math.abs(l.change) * 100))}%` : DIR[l.trend][0]}</span></div>`;
+  const line = l => `<div class="trend"><b>${esc(l.title)}</b><span class="${DIR[l.trend][1]}">${l.trend === 'up' || l.trend === 'down' ? `${DIR[l.trend][0]} about ${Math.max(1, Math.round(Math.abs(l.change) * 100))}%` : l.jump ? 'One big jump' : DIR[l.trend][0]}</span></div>`;
   const text = !lifts.length ? ['Not enough to go on yet', 'We need at least 4 sessions of the same lift, over 2 weeks or more, with sets of 12 reps or fewer.']
-    : up.length ? [`Your lifts for ${and(up)} are going up`, 'What you\'re doing there is working, so fixes for them rank lower.'] : ['No clear trend yet', 'Nothing is clearly going up across a whole muscle. That\'s normal over a few weeks.'];
-  const top = lifts.slice(0, 5), rest = lifts.slice(5), bouncy = lifts.some(l => l.trend === 'unclear');
+    : up.length ? [`Your lifts for ${and(up)} are going up`, `${Object.keys(muscles).some(k => muscles[k] === 'up' && machines[k]) ? 'If you used the same machines, what' : 'What'} you're doing there is working, so fixes for them rank lower.`] : ['No clear trend yet', 'Nothing is clearly going up across a whole muscle. That\'s normal over a few weeks.'];
+  const top = lifts.slice(0, 5), rest = lifts.slice(5), bouncy = lifts.some(l => l.trend === 'unclear' && !l.jump);
   return `<div class="item"><h3>${text[0]}</h3><p>${text[1]}</p>${top.length ? `<div>${top.map(line).join('')}</div>` : ''}${rest.length ? `<details><summary>${plural(rest.length, 'more lift')}</summary>${rest.map(line).join('')}</details>` : ''}
-  ${lifts.length ? `<p>This is estimated from weight and reps over up to 8 weeks. It shows strength, not muscle size.${bouncy ? ' Unclear means the numbers bounce too much to call.' : ''}${lifts.some(l => l.trend === 'down') ? ' Down can just mean lighter days or a hard week. The log can\'t say which.' : ''}</p><div class="meta"><span class="tag">Evidence: <b>Weak</b></span>${study('strength')}</div>` : ''}</div>`;
+  ${lifts.length ? `<p>This is estimated from weight and reps over up to 8 weeks. It shows strength, not muscle size.${bouncy ? ' Unclear means the numbers bounce too much to call.' : ''}${lifts.some(l => l.trend === 'down') ? ' Down can just mean lighter days or a hard week. The log can\'t say which.' : ''}</p>${lifts.some(l => l.vary) ? `<p><b>Switched gyms or machines?</b> 200 on one leg press might feel like 150 on another, so a new machine can make you look weaker or stronger when you're not. ${live ? 'Your' : 'The'} log doesn't say which machine it was, so only compare numbers from the same one.${lifts.some(l => l.jump) ? ' One big jump means most of the change came all at once, so we don\'t call it up or down.' : ''} This is our own caution, not from a study.</p>` : ''}<div class="meta"><span class="tag">Evidence: <b>Weak</b></span>${study('strength')}</div>` : ''}</div>`;
 }
 
 const FROM = { log: 'Your log', study: 'Study', call: 'Our call' };
