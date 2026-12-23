@@ -1,4 +1,4 @@
-// Every claim the app makes points here. PMIDs were checked against PubMed on 22 and 23 Dec 2026.
+// Every claim the app makes points here. PMIDs were checked against PubMed's records on 22 and 23 Dec 2026.
 const pm = id => `https://pubmed.ncbi.nlm.nih.gov/${id}/`;
 export const EVIDENCE = {
   volume: { cite: 'Pelland et al. 2026, Sports Medicine', url: pm(41343037), note: '67 studies. The 4, 5 to 10, 11 to 18 and 19+ lines come from the preprint of this paper.' },
@@ -12,13 +12,17 @@ export const EVIDENCE = {
   calf: { cite: 'Kinoshita et al. 2023, Frontiers in Physiology', url: pm(38156065), note: '14 untrained adults, 12 weeks.' },
   rest: { cite: 'Singer et al. 2024, Frontiers in Sports and Active Living', url: pm(39205815), note: '9 studies, only 3 with trained lifters.' },
   protein: { cite: 'Morton et al. 2018, British Journal of Sports Medicine', url: pm(28698222), note: '49 studies, 1,863 people.' },
-  overlap: { cite: 'Kassiano et al. 2022, Journal of Strength and Conditioning Research', url: pm(35438660), note: '8 studies, 241 young men. Some planned variety helped. Swapping exercises constantly may not.' },
+  overlap: { cite: 'Kassiano et al. 2022, Journal of Strength and Conditioning Research', url: pm(35438660), note: '8 studies, 241 young men. Some planned variety helped regional growth. Its authors warn that near copies, or constant random changes, may not help.' },
   pressfly: { cite: "Dell'Avanzi et al. 2026, Journal of Strength and Conditioning Research", url: pm(43044059), note: '26 trained men, 10 weeks. Dumbbell press and dumbbell fly grew the chest about the same.' },
   incline: { cite: 'Chaves et al. 2020, International Journal of Exercise Science', url: pm(32922646), note: '47 untrained men, 8 weeks. Incline grew the upper chest more at one of three spots measured.' },
   pressing: { cite: 'Brandão et al. 2020, Journal of Strength and Conditioning Research', url: pm(32149887), note: '43 young men. Bench press grew the lateral head more, lying triceps presses grew the long head more.' },
-  reserve: { cite: 'Refalo et al. 2024, Journal of Sports Sciences', url: pm(38393985), note: '18 trained lifters, 8 weeks, legs only. Stopping 1 to 2 reps short matched going to failure.' },
+  raises: { cite: 'Larsen et al. 2025, Frontiers in Physiology', url: pm(40692697), note: '24 trained lifters, 8 weeks. Dumbbell and cable lateral raises grew the side delts about the same.' },
+  curls: { cite: 'Kobayashi et al. 2026, Journal of Sports Sciences', url: pm(42829982), note: '21 untrained adults, 12 weeks. Incline curls grew the biceps a bit more, preacher curls grew the muscles under and beside it a bit more. Total growth was about the same.' },
+  reserve: { cite: 'Refalo et al. 2024, Journal of Sports Sciences', url: pm(38393985), note: '18 trained lifters, 8 weeks, legs only. Stopping 1 to 2 reps short grew the quads about the same as going to failure.' },
   onesets: { cite: 'Hermann et al. 2025, Medicine & Science in Sports & Exercise', url: pm(40249908), note: '42 trained lifters doing one set per exercise. Failure may have had a small edge.' },
   recovery: { cite: 'Sousa et al. 2024, Journal of Human Kinetics', url: pm(38689583), note: 'Review of 24 studies. Training to failure may lengthen recovery.' },
+  strength: { cite: 'Reynolds et al. 2006, Journal of Strength and Conditioning Research', url: pm(16937972), note: '70 people, bench press and leg press only. Max strength can be estimated from a hard set of several reps, and the estimate gets worse as reps go up.' },
   surplus: { cite: 'Helms et al. 2023, Sports Medicine Open', url: pm(37914977), note: 'Only 17 trained lifters finished. Gaining weight faster mostly added fat.' },
+  recomp: { cite: 'Naddafha et al. 2026, Journal of the International Society of Sports Nutrition', url: pm(43007655), note: 'A narrative review, not a single trial. Gaining muscle while losing fat worked best in untrained people and people with more body fat. Changes were modest in trained or lean people.' },
   deficit: { cite: 'Murphy and Koehler 2022, Scandinavian Journal of Medicine & Science in Sports', url: pm(34623696), note: 'Lean mass gains were smaller in a calorie deficit. Strength gains were similar.' },
 };
