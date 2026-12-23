@@ -1,4 +1,4 @@
-import { MUSCLES, GOALS, LINES, CUT_FROM, audit, plan, routineCopy, tierOf, nameOf, r1 } from './engine.js';
+import { MUSCLES, GOALS, LINES, CUT_FROM, audit, plan, routineCopy, tierOf, nameOf, r1, breakNote } from './engine.js';
 import { EVIDENCE } from './evidence.js';
 import { protein as proteinFor, guide, FOOD } from './nutrition.js';
 import { cardData, drawCard } from './share.js';
@@ -81,6 +81,7 @@ function draw() {
   $('head').textContent = n ? `${plural(n, 'thing')} worth fixing, ${a.relax.length} to stop stressing about` : 'Nothing big to fix. Keep doing what you\'re doing.';
   const day = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   $('sub').textContent = `${live ? 'Based' : 'This is a made-up lifter. Connect Hevy to see your own. Based'} on ${plural(m.workouts, 'workout')} and ${plural(m.sets, 'hard set')} from ${day(m.window.start)} to ${day(m.window.end)}.`
+    + breakNote(m)
     + (m.stale ? ' You haven\'t logged anything recently, so this uses the last 4 weeks you trained.' : m.workouts < 4 ? ' That\'s not much to go on, so take this as a rough first look.' : '');
 
   const top = Math.max(24, ...MUSCLES.filter(x => x.core).map(x => Math.max(m.muscles[x.id].perWeek, p.after[x.id]))), W = Math.ceil(top + 1), pc = v => (v / W * 100).toFixed(2) + '%';

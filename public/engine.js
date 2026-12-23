@@ -1,5 +1,5 @@
 // The audit engine. Pure functions, no DOM, no network. Takes data in Hevy API shape.
-import { movement, equipment } from './movements.js';
+import { movement, equipment, plain, REAR } from './movements.js';
 import { progress } from './progress.js';
 
 export const MUSCLES = [
@@ -36,8 +36,7 @@ const FIX_CAP = 5;
 export const tierOf = x => x < LINES.min ? 'low' : x < LINES.good ? 'best' : x < LINES.more ? 'more' : x < LINES.max ? 'small' : 'tiny';
 
 const DIRECT = { abdominals: 'abs', biceps: 'biceps', triceps: 'triceps', forearms: 'forearms', quadriceps: 'quads', hamstrings: 'hamstrings', calves: 'calves', glutes: 'glutes', lats: 'lats', upper_back: 'upper_back', traps: 'traps', chest: 'chest' };
-const REAR = /rear delt|reverse fly|reverse pec|face pull/i;
-const SIDE = /lateral raise|side raise|upright row/i;
+const SIDE = /\blat(eral)? raise|side (lateral|raise)|upright row/i;
 const PULLS = ['lats', 'upper_back', 'traps'];
 
 // Which muscles one set counts toward: 1 = direct, 0.5 = indirect.
@@ -47,12 +46,12 @@ export function credit(t) {
   const add = (m, w) => { if (m) out[m] = Math.max(out[m] ?? 0, w); };
   const p = t.primary_muscle_group, title = t.title ?? '';
   if (p === 'shoulders') {
-    if (REAR.test(title)) add('rear_delts', 1);
+    if (REAR.test(plain(title))) add('rear_delts', 1);
     else if (SIDE.test(title)) add('side_delts', 1);
     else { add('front_delts', 1); if (/press/i.test(title)) add('side_delts', 0.5); }
   } else {
     add(DIRECT[p], 1);
-    if (REAR.test(title)) add('rear_delts', 1); // some libraries file these under upper back
+    if (REAR.test(plain(title))) add('rear_delts', 1); // some libraries file these under upper back
   }
   for (const s of t.secondary_muscle_groups ?? []) {
     if (s === 'shoulders') { if (p !== 'shoulders') add(PULLS.includes(p) ? 'rear_delts' : 'front_delts', 0.5); }
@@ -70,12 +69,17 @@ export function measure({ workouts, templates, now = Date.now() }) {
   const byId = new Map((templates ?? []).filter(Boolean).map(t => [t.id, t]));
   const all = (workouts ?? []).filter(w => w?.start_time).map(w => ({ ...w, t: Date.parse(w.start_time) })).filter(w => w.t <= now + DAY).sort((a, b) => a.t - b.t);
   const blank = () => Object.fromEntries(MUSCLES.map(m => [m.id, { direct: 0, indirect: 0, total: 0, perWeek: 0, sessions: 0, avgSession: 0, rated: 0, maxed: 0, exercises: {} }]));
-  if (!all.length) return { empty: true, muscles: blank(), workouts: 0, weeks: 0, sets: 0, reps: {}, rpe: {}, unknown: [], window: null, stale: false, log: [] };
+  if (!all.length) return { empty: true, muscles: blank(), workouts: 0, weeks: 0, sets: 0, reps: {}, rpe: {}, unknown: [], window: null, stale: false, daysOff: 0, log: [] };
   // Coming back from a break: audit the last 4 weeks they actually trained.
   const last = all.at(-1).t, stale = now - last > 14 * DAY, end = stale ? last + 1 : now, start = end - 28 * DAY;
   const win = all.filter(w => w.t >= start && w.t <= end + DAY);
   const older = all.some(w => w.t < start);
-  const weeks = older ? 4 : Math.min(4, Math.max(1, (end - all[0].t) / (7 * DAY)));
+  // One break of more than 10 days doesn't count against you: leave out all of it but a normal week between workouts.
+  // Two or more gaps that long is just how they train. Under 3 workouts is too little to call a normal week, so use the full 4 weeks.
+  const from = older ? start : Math.max(start, all[0].t), marks = [from, ...win.map(w => w.t), end];
+  const gaps = marks.slice(1).map((t, i) => t - marks[i]).filter(g => g > 10 * DAY);
+  const daysOff = gaps.length === 1 && win.length >= 3 ? Math.round(gaps[0] / DAY - 7) : 0;
+  const weeks = Math.min(4, Math.max(1, (end - from - daysOff * DAY) / (7 * DAY)));
   const muscles = blank(), unknown = new Set(), log = [];
   let sets = 0, repSets = 0, inRange = 0, rpeN = 0, rpeClose = 0, rpeEasy = 0, rpeMax = 0;
   for (const w of win) {
@@ -111,9 +115,12 @@ export function measure({ workouts, templates, now = Date.now() }) {
     M.direct /= weeks; M.indirect /= weeks; M.sessions /= weeks;
     M.perWeek = M.direct + M.indirect; M.total = M.perWeek;
   }
-  return { empty: false, muscles, workouts: win.length, weeks, sets, stale, window: { start: win[0]?.t ?? start, end: win.at(-1)?.t ?? end }, unknown: [...unknown], log,
+  return { empty: false, muscles, workouts: win.length, weeks, daysOff, sets, stale, window: { start: win[0]?.t ?? start, end: win.at(-1)?.t ?? end }, unknown: [...unknown], log,
     reps: { sets: repSets, share: repSets ? inRange / repSets : null }, rpe: { sets: rpeN, logged: sets ? rpeN / sets : 0, close: rpeN ? rpeClose / rpeN : null, easy: rpeN ? rpeEasy / rpeN : null, maxed: rpeN ? rpeMax / rpeN : null } };
 }
+
+// Says so on the page whenever a break was left out, and how much training the weekly numbers rest on.
+export const breakNote = m => m.daysOff ? ` You took a break, so we left out about ${m.daysOff} days of it. The weekly numbers come from the other ${Math.round(m.weeks * 7)} days.` : '';
 
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1);
 const low1 = s => s.charAt(0).toLowerCase() + s.slice(1);
