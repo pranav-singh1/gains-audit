@@ -38,7 +38,8 @@ const RULES = [
   // Rear and side delts before flys, rows and raises
   R(/rear delt.*row|rear delt row/, 'rear_delts:row', 'row', 'delts_rear'),
   R(/face pull/, 'rear_delts:face-pull', 'row', 'delts_rear', 'traps_mid'),
-  R(/rear delt|reverse (cable |dumbbell |machine )?(fly|flye|flies)|reverse pec|rear lateral|bent over lateral|reverse butterfly/, 'rear_delts:fly', 'reverse_fly', 'delts_rear'),
+  R(/pull ?aparts?/, 'rear_delts:pull-apart', 'reverse_fly', 'delts_rear', 'traps_mid'),
+  R(/rear delt|reverse (cable |dumbbell |machine )?(fly|flye|flies)|reverse pec|rear lat|bent over lat|reverse butterfly|butterfly reverse/, 'rear_delts:fly', 'reverse_fly', 'delts_rear'),
   R(/upright row/, 'side_delts:upright-row', 'upright_row', 'delts_side', 'traps_upper'),
   R(/lateral raise|side raise|side lateral|\blat raise/, 'side_delts:lateral-raise', 'lateral_raise', 'delts_side'),
   R(/front raise/, 'front_delts:raise', 'front_raise', 'delts_front'),

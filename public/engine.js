@@ -36,8 +36,8 @@ const FIX_CAP = 5;
 export const tierOf = x => x < LINES.min ? 'low' : x < LINES.good ? 'best' : x < LINES.more ? 'more' : x < LINES.max ? 'small' : 'tiny';
 
 const DIRECT = { abdominals: 'abs', biceps: 'biceps', triceps: 'triceps', forearms: 'forearms', quadriceps: 'quads', hamstrings: 'hamstrings', calves: 'calves', glutes: 'glutes', lats: 'lats', upper_back: 'upper_back', traps: 'traps', chest: 'chest' };
-const REAR = /rear delt|reverse fly|reverse pec|face pull/i;
-const SIDE = /lateral raise|side raise|upright row/i;
+const REAR = /rear[- ](delt|lat)|reverse\b.*(fly|flye|flies|pec|butterfly)|butterfly.*reverse|bent[- ]over.*lat(eral)? raise|face pull|pull[- ]?aparts?/i;
+const SIDE = /\blat(eral)? raise|side (lateral|raise)|upright row/i;
 const PULLS = ['lats', 'upper_back', 'traps'];
 
 // Which muscles one set counts toward: 1 = direct, 0.5 = indirect.
@@ -70,12 +70,15 @@ export function measure({ workouts, templates, now = Date.now() }) {
   const byId = new Map((templates ?? []).filter(Boolean).map(t => [t.id, t]));
   const all = (workouts ?? []).filter(w => w?.start_time).map(w => ({ ...w, t: Date.parse(w.start_time) })).filter(w => w.t <= now + DAY).sort((a, b) => a.t - b.t);
   const blank = () => Object.fromEntries(MUSCLES.map(m => [m.id, { direct: 0, indirect: 0, total: 0, perWeek: 0, sessions: 0, avgSession: 0, rated: 0, maxed: 0, exercises: {} }]));
-  if (!all.length) return { empty: true, muscles: blank(), workouts: 0, weeks: 0, sets: 0, reps: {}, rpe: {}, unknown: [], window: null, stale: false, log: [] };
+  if (!all.length) return { empty: true, muscles: blank(), workouts: 0, weeks: 0, sets: 0, reps: {}, rpe: {}, unknown: [], window: null, stale: false, daysOff: 0, log: [] };
   // Coming back from a break: audit the last 4 weeks they actually trained.
   const last = all.at(-1).t, stale = now - last > 14 * DAY, end = stale ? last + 1 : now, start = end - 28 * DAY;
   const win = all.filter(w => w.t >= start && w.t <= end + DAY);
   const older = all.some(w => w.t < start);
-  const weeks = older ? 4 : Math.min(4, Math.max(1, (end - all[0].t) / (7 * DAY)));
+  // One long break (over 10 days) doesn't count against you: leave out all of it but a normal week between workouts.
+  const from = older ? start : Math.max(start, all[0].t), marks = [from, ...win.map(w => w.t), end];
+  const gap = Math.max(...marks.slice(1).map((t, i) => t - marks[i])), daysOff = gap > 10 * DAY ? Math.round(gap / DAY - 7) : 0;
+  const weeks = Math.min(4, Math.max(1, (end - from - daysOff * DAY) / (7 * DAY)));
   const muscles = blank(), unknown = new Set(), log = [];
   let sets = 0, repSets = 0, inRange = 0, rpeN = 0, rpeClose = 0, rpeEasy = 0, rpeMax = 0;
   for (const w of win) {
@@ -111,7 +114,7 @@ export function measure({ workouts, templates, now = Date.now() }) {
     M.direct /= weeks; M.indirect /= weeks; M.sessions /= weeks;
     M.perWeek = M.direct + M.indirect; M.total = M.perWeek;
   }
-  return { empty: false, muscles, workouts: win.length, weeks, sets, stale, window: { start: win[0]?.t ?? start, end: win.at(-1)?.t ?? end }, unknown: [...unknown], log,
+  return { empty: false, muscles, workouts: win.length, weeks, daysOff, sets, stale, window: { start: win[0]?.t ?? start, end: win.at(-1)?.t ?? end }, unknown: [...unknown], log,
     reps: { sets: repSets, share: repSets ? inRange / repSets : null }, rpe: { sets: rpeN, logged: sets ? rpeN / sets : 0, close: rpeN ? rpeClose / rpeN : null, easy: rpeN ? rpeEasy / rpeN : null, maxed: rpeN ? rpeMax / rpeN : null } };
 }
 

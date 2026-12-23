@@ -86,9 +86,9 @@ async function pages(s, route, key, size, stop = () => false) {
   return out;
 }
 async function load(s) {
-  // Newest first. Go back until there are 5 weeks before the latest workout, enough for a full 4 week audit.
+  // Newest first. Go back 9 weeks from the latest workout: 4 for the audit, 8 for strength trends.
   let newest = null;
-  const enough = ws => { const t = ws.map(w => Date.parse(w.start_time)); newest ??= Math.max(...t); return Math.min(...t) < newest - 50 * 864e5; };
+  const enough = ws => { const t = ws.map(w => Date.parse(w.start_time)); newest ??= Math.max(...t); return Math.min(...t) < newest - 63 * 864e5; };
   const [workouts, templates, routines] = await Promise.all([pages(s, '/v1/workouts', 'workouts', 10, enough), pages(s, '/v1/exercise_templates', 'exercise_templates', 100), pages(s, '/v1/routines', 'routines', 10)]);
   const pick = t => ({ id: t.id, title: t.title, primary_muscle_group: t.primary_muscle_group, secondary_muscle_groups: t.secondary_muscle_groups, is_custom: t.is_custom });
   return { username: s.username, workouts, templates: templates.map(pick), routines };
